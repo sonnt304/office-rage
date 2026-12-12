@@ -1,0 +1,9 @@
+{
+  "name": "office-rage",
+  "version": "1.0.0",
+  "description": "OFFICE RAGE - Một ngày công sở không thể nhịn hơn. Game 3D trên trình duyệt, có chế độ nhiều người chơi.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=18" }
+}
