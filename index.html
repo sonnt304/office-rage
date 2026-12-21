@@ -193,10 +193,11 @@ function tone(f, d, type = 'square', vol = 0.08, slide = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
 }
+const NOISEBUF = {};
 function noise(d, vol = 0.2, lp = 1200) {
   if (muted) return; const a = ac(); if (!a) return;
-  const n = Math.floor(a.sampleRate * d), b = a.createBuffer(1, n, a.sampleRate), ch = b.getChannelData(0);
-  for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const key = Math.round(d * 100); let b = NOISEBUF[key];
+  if (!b) { const n = Math.floor(a.sampleRate * d); b = NOISEBUF[key] = a.createBuffer(1, n, a.sampleRate); const ch = b.getChannelData(0); for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n); }
   const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
   f.type = 'lowpass'; f.frequency.value = lp; g.gain.value = vol; s.buffer = b;
   s.connect(f).connect(g).connect(a.destination); s.start();
@@ -241,7 +242,8 @@ const LOOKS = {
 const gcv = $('gl');
 const gl = gcv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 let GW = 1, GH = 1, RS = 1, RW = 1, RH = 1;
-function fitGL() { const r = gcv.getBoundingClientRect(); const d = Math.min(window.devicePixelRatio || 1, 1.5); GW = gcv.width = Math.max(1, Math.round(r.width * d)); GH = gcv.height = Math.max(1, Math.round(r.height * d)); targetsDirty = true; }
+const LOWEND = (() => { try { return matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 560 || (navigator.hardwareConcurrency || 8) <= 4; } catch (e) { return false; } })();
+function fitGL() { const r = gcv.getBoundingClientRect(); const d = Math.min(window.devicePixelRatio || 1, LOWEND ? 1.25 : 1.5); GW = gcv.width = Math.max(1, Math.round(r.width * d)); GH = gcv.height = Math.max(1, Math.round(r.height * d)); targetsDirty = true; }
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -281,21 +283,23 @@ float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
 const VS = `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aCol;
-uniform mat4 uVP, uM, uLVP; uniform float uOut; uniform vec3 uCam; out vec3 vW; out vec3 vN; out vec4 vL; out vec3 vCol;
-void main(){ vec4 w = uM * vec4(aP, 1.0); if (uOut > 0.0) { vec3 nw = mat3(uM) * aN; float nl = length(nw); if (nl > 1e-6) w.xyz += nw / nl * uOut * length(w.xyz - uCam); } vW = w.xyz; vN = mat3(uM) * aN; vL = uLVP * w; vCol = aCol; gl_Position = uVP * w; }`;
+layout(location=3) in vec4 iM0; layout(location=4) in vec4 iM1; layout(location=5) in vec4 iM2; layout(location=6) in vec4 iM3; layout(location=7) in vec3 iC; layout(location=8) in vec3 iP;
+uniform mat4 uVP, uM, uLVP; uniform float uOut, uInst, uEmit, uPat, uSpec; uniform vec3 uCam, uC; out vec3 vW; out vec3 vN; out vec4 vL; out vec3 vCol; flat out vec3 vC; flat out vec3 vP;
+void main(){ bool ins = uInst > 0.5; mat4 M = ins ? mat4(iM0, iM1, iM2, iM3) : uM; vC = ins ? iC : uC; vP = ins ? iP : vec3(uEmit, uPat, uSpec);
+  vec4 w = M * vec4(aP, 1.0); if (uOut > 0.0) { vec3 nw = mat3(M) * aN; float nl = length(nw); if (nl > 1e-6) w.xyz += nw / nl * uOut * length(w.xyz - uCam); } vW = w.xyz; vN = mat3(M) * aN; vL = uLVP * w; vCol = aCol; gl_Position = uVP * w; }`;
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
-in vec3 vW; in vec3 vN; in vec4 vL; in vec3 vCol; out vec4 o;
-uniform vec3 uC, uL, uSun, uSky, uGnd, uFog, uCam;
-uniform float uFogD, uEmit, uPat, uA, uNight, uSpec, uShOn, uOut, uToon;
+in vec3 vW; in vec3 vN; in vec4 vL; in vec3 vCol; flat in vec3 vC; flat in vec3 vP; out vec4 o;
+uniform vec3 uL, uSun, uSky, uGnd, uFog, uCam;
+uniform float uFogD, uA, uNight, uShOn, uOut, uToon, uWet;
 uniform sampler2DShadow uSh; uniform vec2 uShPx;
 ${GLSL_NOISE}
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
 void main(){
-  if (uOut > 0.0) { float df = length(vW - uCam); float fo = 1.0 - exp(-df * uFogD); o = vec4(mix(vec3(0.035, 0.03, 0.05), lin(uFog), clamp(fo * fo, 0.0, 1.0)), 1.0); return; }
+  if (uOut > 0.0) { float df = length(vW - uCam); float fo = 1.0 - exp(-df * uFogD); vec3 ink = mix(vec3(0.03, 0.022, 0.055), lin(clamp(vC, 0.0, 1.0)) * 0.16, 0.5); o = vec4(mix(ink, lin(uFog), clamp(fo * fo, 0.0, 1.0)), 1.0); return; }
   float nn = dot(vN, vN); vec3 n = nn > 1e-14 ? vN * inversesqrt(nn) : vec3(0.0, 1.0, 0.0); if (!gl_FrontFacing) n = -n;
-  vec3 c = lin(max(uC * vCol, vec3(0.0))); float em = uEmit; float spec = uSpec;
+  float uPat = vP.y; vec3 c = lin(max(vC * vCol, vec3(0.0))); float em = vP.x; float spec = vP.z;
   if (uPat > 0.5 && abs(n.y) < 0.5) {
     vec2 q = abs(n.x) > 0.5 ? vec2(vW.z, vW.y) : vec2(vW.x, vW.y);
     vec2 g = q / vec2(1.7, 2.1); vec2 cell = floor(g); vec2 f = fract(g);
@@ -321,8 +325,11 @@ void main(){
     if (lp.x > 0.0 && lp.x < 1.0 && lp.y > 0.0 && lp.y < 1.0 && lp.z < 1.0) {
       float b = 0.0008 + 0.0025 * (1.0 - abs(dot(n, L)));
       sh = 0.0;
-      for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) sh += texture(uSh, vec3(lp.xy + vec2(i, j) * uShPx * 1.2, lp.z - b));
-      sh /= 9.0;
+      sh += texture(uSh, vec3(lp.xy + vec2(-0.45, -1.25) * uShPx, lp.z - b));
+      sh += texture(uSh, vec3(lp.xy + vec2(1.25, -0.45) * uShPx, lp.z - b));
+      sh += texture(uSh, vec3(lp.xy + vec2(0.45, 1.25) * uShPx, lp.z - b));
+      sh += texture(uSh, vec3(lp.xy + vec2(-1.25, 0.45) * uShPx, lp.z - b));
+      sh *= 0.25;
     }
   }
   float nl = max(dot(n, L), 0.0);
@@ -340,6 +347,13 @@ void main(){
     float rim2 = smoothstep(0.62, 0.8, 1.0 - max(dot(n, V), 0.0)) * 0.22 * band;
     col = c * (amb * 1.25 * ao2 + uSun * band * 0.78) + uSun * sp2 + c * em * 2.2 + rim2 * c * 2.0;
   }
+  if (uWet > 0.0 && n.y > 0.5) {
+    float pud = smoothstep(0.45, 0.62, vn(vec3(vW.xz * 0.42, 0.0)) * 0.7 + vn(vec3(vW.xz * 1.9, 3.0)) * 0.3);
+    float wet = uWet * (0.3 + 0.7 * pud), fr = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+    vec3 refl = mix(lin(uFog), uSky * 1.3, 0.35);
+    col = mix(col * (1.0 - 0.3 * wet), refl, clamp(fr * wet * 1.3, 0.0, 0.8));
+    col += uSun * pow(max(dot(reflect(-V, n), L), 0.0), 80.0) * 1.2 * wet * sh;
+  }
   float dist = length(vW - uCam);
   float fg = 1.0 - exp(-dist * uFogD);
   col = mix(col, lin(uFog), clamp(fg * fg * (1.0 - min(em, 1.0) * 0.5), 0.0, 1.0));
@@ -348,7 +362,8 @@ void main(){
   o = vec4(col, uA);
 }`;
 const VS_SH = `#version 300 es
-layout(location=0) in vec3 aP; uniform mat4 uVP, uM; void main(){ gl_Position = uVP * uM * vec4(aP, 1.0); }`;
+layout(location=0) in vec3 aP; layout(location=3) in vec4 iM0; layout(location=4) in vec4 iM1; layout(location=5) in vec4 iM2; layout(location=6) in vec4 iM3;
+uniform mat4 uVP, uM; uniform float uInst; void main(){ mat4 M = uInst > 0.5 ? mat4(iM0, iM1, iM2, iM3) : uM; gl_Position = uVP * M * vec4(aP, 1.0); }`;
 const FS_SH = `#version 300 es
 precision mediump float; out vec4 o; void main(){ o = vec4(1.0); }`;
 const VS_Q = `#version 300 es
@@ -377,17 +392,18 @@ void main(){
 const FS_BRIGHT = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx;
 void main(){ vec3 c = vec3(0.0); for (int i = 0; i < 4; i++){ vec2 off = vec2(i & 1, i >> 1) - 0.5; vec3 t = texture(uTex, vUv + off * uPx).rgb; if (!any(isnan(t))) c += min(t, vec3(40.0)); } c *= 0.25;
-  float l = max(max(c.r, c.g), c.b); o = vec4(c * max(l - 0.9, 0.0) / max(l, 1e-4), 1.0); }`;
+  float l = max(max(c.r, c.g), c.b); float k = clamp(l - 0.55, 0.0, 0.7); k = k * k / 2.8; o = vec4(c * max(k, l - 0.9) / max(l, 1e-4), 1.0); }`;
 const FS_BLUR = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uDir;
 void main(){ float w[5] = float[](0.227, 0.194, 0.121, 0.054, 0.016); vec3 c = texture(uTex, vUv).rgb * w[0];
   for (int i = 1; i < 5; i++){ c += texture(uTex, vUv + uDir * float(i) * 1.5).rgb * w[i]; c += texture(uTex, vUv - uDir * float(i) * 1.5).rgb * w[i]; } o = vec4(c, 1.0); }`;
 const VS_T = `#version 300 es
-layout(location=0) in vec3 aP; uniform mat4 uVP, uM; uniform vec4 uRect; uniform float uScroll, uRep; out vec2 vUv; out vec3 vW;
-void main(){ vec4 w = uM * vec4(aP, 1.0); vW = w.xyz; float u = aP.x + 0.5; if (uRep > 0.0) u = fract(u * uRep + uScroll); vUv = uRect.xy + vec2(u, 0.5 - aP.y) * uRect.zw; gl_Position = uVP * w; }`;
+layout(location=0) in vec3 aP; layout(location=3) in vec4 iM0; layout(location=4) in vec4 iM1; layout(location=5) in vec4 iM2; layout(location=6) in vec4 iM3; layout(location=7) in vec4 iR; layout(location=8) in vec3 iE;
+uniform mat4 uVP; out vec2 vUv; out vec3 vW; flat out float vEmit;
+void main(){ vec4 w = mat4(iM0, iM1, iM2, iM3) * vec4(aP, 1.0); vW = w.xyz; vEmit = iE.x; float u = aP.x + 0.5; if (iE.y > 0.0) u = fract(u * iE.y + iE.z); vUv = iR.xy + vec2(u, 0.5 - aP.y) * iR.zw; gl_Position = uVP * w; }`;
 const FS_T = `#version 300 es
-precision highp float; in vec2 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform float uEmit, uFogD; uniform vec3 uFog, uCam, uSky;
-void main(){ vec4 t = texture(uTex, vUv); vec3 c = pow(t.rgb, vec3(2.2)); c = c * (uSky * 0.9 + uEmit * 1.7);
+precision highp float; in vec2 vUv; in vec3 vW; flat in float vEmit; out vec4 o; uniform sampler2D uTex; uniform float uFogD; uniform vec3 uFog, uCam, uSky;
+void main(){ vec4 t = texture(uTex, vUv); vec3 c = pow(t.rgb, vec3(2.2)); c = c * (uSky * 0.9 + vEmit * 1.7);
   float fg = 1.0 - exp(-length(vW - uCam) * uFogD); c = mix(c, pow(uFog, vec3(2.2)), clamp(fg * fg * 0.7, 0.0, 1.0)); o = vec4(c, 1.0); }`;
 const FS_RAYS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uSunUv; uniform float uStr;
@@ -422,7 +438,12 @@ void main(){
   c = mix(vec3(l), c, uSat);
   c = mix(c, c * vec3(1.04, 1.0, 0.94), 0.6);
   c = clamp(c, 0.0, 1.0);
+  float lg = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(c, c * vec3(0.9, 0.96, 1.14), (1.0 - smoothstep(0.0, 0.3, lg)) * 0.32);
+  c += vec3(0.018, 0.01, -0.006) * smoothstep(0.45, 1.0, lg);
+  c = clamp(c, 0.0, 1.0);
   c = pow(c, vec3(1.0 / 2.2));
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.14);
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.55;
   c = mix(c, vec3(1.0, 0.97, 0.9), uImp * uImp * 0.45);
   if (uPaint > 0.5) { vec2 fc = gl_FragCoord.xy; float weave = (sin(fc.x * 1.7) * sin(fc.y * 1.7)) * 0.018 + (hash(floor(fc / 3.0)) - 0.5) * 0.03; c *= 1.0 + weave; }
@@ -442,7 +463,7 @@ function mkMesh(pos, nor, idx, col) {
   const b3 = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b3); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, big ? new Uint32Array(idx) : new Uint16Array(idx), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   let cw = false; if (idx.length >= 3) { for (let t = 0; t < Math.min(idx.length, 60); t += 3) { const a = idx[t] * 3, b = idx[t + 1] * 3, c2 = idx[t + 2] * 3; const e1 = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]], e2 = [pos[c2] - pos[a], pos[c2 + 1] - pos[a + 1], pos[c2 + 2] - pos[a + 2]]; const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const dd = cr[0] * nor[a] + cr[1] * nor[a + 1] + cr[2] * nor[a + 2]; if (Math.abs(dd) > 1e-9) { cw = dd < 0; break; } } }
-  return { vao, n: idx.length, type: big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, cw };
+  return { vao, n: idx.length, type: big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, cw, bp: b1, bn: b2, bi: b3 };
 }
 function cubeGeo() {
   const p = [], n = [], ix = [];
@@ -500,7 +521,43 @@ const gbox = (G, M, x, y, z, sx, sy, sz, col) => geoAdd(G, RAW.cube, X(M, m4.T(x
 const grbox = (G, M, x, y, z, sx, sy, sz, col) => geoAdd(G, RAW.rbox, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col);
 const gball = (G, M, x, y, z, sx, sy, sz, col) => geoAdd(G, RAW.sph, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col);
 const gcyl = (G, M, x, y, z, sx, sy, sz, col) => geoAdd(G, RAW.cyl, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col);
-let CUBE, SPH, CYL, RBOX, VAOQ, hasFloat = false, MSAA = 4, SMS = 2048;
+let CUBE, SPH, CYL, RBOX, VAOQ, hasFloat = false, MSAA = 4, SMS = LOWEND ? 1024 : 2048;
+// ----- vẽ theo lô (instancing): mọi khối hộp, cầu, trụ cùng loại gom thành vài lệnh vẽ mỗi khung hình -----
+const ISTRIDE = 22; let IBUF = null, IDATA = new Float32Array(ISTRIDE * 4096); const PRIMS = [];
+const TSTRIDE = 23; let TBUF = null, TDATA = new Float32Array(TSTRIDE * 512);
+function mkInstVAO(m) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.bp); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.bn); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.bi);
+  gl.bindBuffer(gl.ARRAY_BUFFER, IBUF); for (let k = 3; k <= 8; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); }
+  gl.bindVertexArray(null); m.ivao = vao; m.B = [[], [], [], [], []]; m.seg = 0; PRIMS.push(m);
+}
+function drawInst(m, start, count) {
+  if (count <= 0) return; const st = ISTRIDE * 4, o = start * st;
+  gl.bindVertexArray(m.ivao); gl.bindBuffer(gl.ARRAY_BUFFER, IBUF);
+  for (let k = 0; k < 4; k++) gl.vertexAttribPointer(3 + k, 4, gl.FLOAT, false, st, o + k * 16);
+  gl.vertexAttribPointer(7, 3, gl.FLOAT, false, st, o + 64); gl.vertexAttribPointer(8, 3, gl.FLOAT, false, st, o + 76);
+  gl.drawElementsInstanced(gl.TRIANGLES, m.n, m.type, 0, count);
+}
+// xếp mỗi loại khối thành 5 nhóm liền nhau: [chỉ đổ bóng][có viền][có viền, lật][đổ bóng, không viền][không đổ bóng]
+// để lượt bóng, lượt chính và lượt viền đều là một đoạn liền mạch trong cùng một buffer
+function batchPrims() {
+  for (const m of PRIMS) for (const b of m.B) b.length = 0;
+  for (const q of Q) {
+    if (q.tex || !q.mesh.prim) continue; const o = q.o; if (o.a != null && o.a < 1) continue;
+    const inM = !o.so, inS = !o.ns && !(o.e >= 1), inO = inM && !o.ns && !o.nol && (o.e || 0) < 0.9;
+    let b;
+    if (inO) { const M = q.M; const det = M[0] * (M[5] * M[10] - M[6] * M[9]) - M[4] * (M[1] * M[10] - M[2] * M[9]) + M[8] * (M[1] * M[6] - M[2] * M[5]); b = det < 0 ? 2 : 1; }
+    else if (inS && !inM) b = 0; else if (inS) b = 3; else if (inM) b = 4; else continue;
+    q.mesh.B[b].push(q);
+  }
+  let n = 0; for (const m of PRIMS) { m.seg = n; for (const b of m.B) n += b.length; }
+  if (IDATA.length < n * ISTRIDE) IDATA = new Float32Array(Math.ceil(n * 1.5) * ISTRIDE);
+  let w = 0;
+  for (const m of PRIMS) for (const b of m.B) for (const q of b) { const M = q.M, c = q.col, o = q.o; for (let k = 0; k < 16; k++) IDATA[w + k] = M[k]; IDATA[w + 16] = c[0]; IDATA[w + 17] = c[1]; IDATA[w + 18] = c[2]; IDATA[w + 19] = o.e || 0; IDATA[w + 20] = o.p || 0; IDATA[w + 21] = o.s || 0; w += ISTRIDE; }
+  if (w > 0) { gl.bindBuffer(gl.ARRAY_BUFFER, IBUF); gl.bufferData(gl.ARRAY_BUFFER, IDATA, gl.STREAM_DRAW, 0, w); }
+}
 let rayFBO, rayTex, shFBO, shTex, msFBO, msColor, msDepth, scFBO, scTex, brFBO, brTex, b2FBO, b2Tex, targetsDirty = true, TW = 0, TH = 0;
 function tex(w, h, fmt, type, internal, filter) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, fmt, type, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; }
 function fboTex(t) { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return f; }
@@ -522,20 +579,28 @@ function makeTargets() {
 function initGL() {
   if (!gl) return false;
   hasFloat = !!gl.getExtension('EXT_color_buffer_float');
-  MSAA = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 1);
-  [P, U] = program(VS, FS, ['uVP', 'uM', 'uLVP', 'uC', 'uL', 'uSun', 'uSky', 'uGnd', 'uFog', 'uCam', 'uFogD', 'uEmit', 'uPat', 'uA', 'uNight', 'uSpec', 'uShOn', 'uSh', 'uShPx', 'uOut', 'uToon']);
-  [PSH, USH] = program(VS_SH, FS_SH, ['uVP', 'uM']);
+  MSAA = Math.min(LOWEND ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES) || 1);
+  [P, U] = program(VS, FS, ['uVP', 'uM', 'uLVP', 'uC', 'uL', 'uSun', 'uSky', 'uGnd', 'uFog', 'uCam', 'uFogD', 'uEmit', 'uPat', 'uA', 'uNight', 'uSpec', 'uShOn', 'uSh', 'uShPx', 'uOut', 'uToon', 'uInst', 'uWet']);
+  [PSH, USH] = program(VS_SH, FS_SH, ['uVP', 'uM', 'uInst']);
   [PSKY, USKY] = program(VS_Q, FS_SKY, ['uInv', 'uCam', 'uTop', 'uHor', 'uSunDir', 'uSunCol', 'uTime', 'uCloud']);
   [PBR, UBR] = program(VS_Q, FS_BRIGHT, ['uTex', 'uPx']);
   [PBL, UBL] = program(VS_Q, FS_BLUR, ['uTex', 'uDir']);
   [PPO, UPO] = program(VS_Q, FS_POST, ['uScene', 'uBloom', 'uRays', 'uPx', 'uPaint', 'uTime', 'uExpo', 'uSat', 'uImp']);
   [PRY, URY] = program(VS_Q, FS_RAYS, ['uTex', 'uSunUv', 'uStr']);
-  [PT, UT] = program(VS_T, FS_T, ['uVP', 'uM', 'uRect', 'uScroll', 'uRep', 'uTex', 'uEmit', 'uFogD', 'uFog', 'uCam', 'uSky']);
+  [PT, UT] = program(VS_T, FS_T, ['uVP', 'uTex', 'uFogD', 'uFog', 'uCam', 'uSky']);
   QUAD = mkMesh([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2, 0, 2, 3]);
   gl.vertexAttrib3f(2, 1, 1, 1);
   VAOQ = gl.createVertexArray();
   RAW.cube = cubeGeo(); RAW.sph = sphereGeo(14, 10); RAW.cyl = cylGeo(12); RAW.rbox = rboxGeo(0.22, 3);
   CUBE = mkMesh(RAW.cube); SPH = mkMesh(sphereGeo(20, 14)); CYL = mkMesh(cylGeo(20)); RBOX = mkMesh(RAW.rbox); for (const m of [CUBE, SPH, CYL, RBOX]) m.prim = 1;
+  IBUF = gl.createBuffer(); for (const m of [CUBE, SPH, CYL, RBOX]) mkInstVAO(m);
+  TBUF = gl.createBuffer(); QUAD.tvao = gl.createVertexArray(); gl.bindVertexArray(QUAD.tvao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, QUAD.bp); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, QUAD.bi);
+  gl.bindBuffer(gl.ARRAY_BUFFER, TBUF); const tst = TSTRIDE * 4;
+  for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(3 + k); gl.vertexAttribPointer(3 + k, 4, gl.FLOAT, false, tst, k * 16); gl.vertexAttribDivisor(3 + k, 1); }
+  gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, tst, 64); gl.vertexAttribDivisor(7, 1);
+  gl.enableVertexAttribArray(8); gl.vertexAttribPointer(8, 3, gl.FLOAT, false, tst, 80); gl.vertexAttribDivisor(8, 1);
+  gl.bindVertexArray(null);
   shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SMS, SMS, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -579,10 +644,19 @@ function begin3D(envName, eye, tgt, fov) {
 }
 function sign(M, rect, emit, rep, scroll) { Q.push({ tex: 1, M, rect, emit: emit || 0, rep: rep || 0, scroll: scroll || 0, o: {} }); }
 function draw(mesh, M, col, o) { Q.push({ mesh, M, col: typeof col === 'string' ? C(col) : col, o: o || {} }); }
-const box = (M, x, y, z, sx, sy, sz, col, o) => draw(CUBE, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col, o);
-const ball = (M, x, y, z, sx, sy, sz, col, o) => draw(SPH, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col, o);
-const cyl = (M, x, y, z, sx, sy, sz, col, o) => draw(CYL, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col, o);
-const rbox = (M, x, y, z, sx, sy, sz, col, o) => draw(RBOX, X(M, m4.T(x, y, z), m4.S(sx, sy, sz)), col, o);
+// M * T(x,y,z) * S(sx,sy,sz) tính thẳng một lần (trước đây mỗi khối cấp phát 4 ma trận)
+function mts(M, x, y, z, sx, sy, sz) {
+  const o = new Float32Array(16);
+  o[0] = M[0] * sx; o[1] = M[1] * sx; o[2] = M[2] * sx; o[3] = M[3] * sx;
+  o[4] = M[4] * sy; o[5] = M[5] * sy; o[6] = M[6] * sy; o[7] = M[7] * sy;
+  o[8] = M[8] * sz; o[9] = M[9] * sz; o[10] = M[10] * sz; o[11] = M[11] * sz;
+  o[12] = M[0] * x + M[4] * y + M[8] * z + M[12]; o[13] = M[1] * x + M[5] * y + M[9] * z + M[13]; o[14] = M[2] * x + M[6] * y + M[10] * z + M[14]; o[15] = M[3] * x + M[7] * y + M[11] * z + M[15];
+  return o;
+}
+const box = (M, x, y, z, sx, sy, sz, col, o) => draw(CUBE, mts(M, x, y, z, sx, sy, sz), col, o);
+const ball = (M, x, y, z, sx, sy, sz, col, o) => draw(SPH, mts(M, x, y, z, sx, sy, sz), col, o);
+const cyl = (M, x, y, z, sx, sy, sz, col, o) => draw(CYL, mts(M, x, y, z, sx, sy, sz), col, o);
+const rbox = (M, x, y, z, sx, sy, sz, col, o) => draw(RBOX, mts(M, x, y, z, sx, sy, sz), col, o);
 const shadow = (M, r, rz) => cyl(M, 0, 0.015, 0, r, 0.01, rz || r, [0, 0, 0], { a: 0.16, ns: 1 });
 function quad() { gl.bindVertexArray(VAOQ); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 let frameMs = 16, scaleT = 0;
@@ -598,7 +672,12 @@ function flush3D(dt) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, shFBO); gl.viewport(0, 0, SMS, SMS); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.useProgram(PSH); gl.uniformMatrix4fv(USH.uVP, false, LVP);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 3); gl.disable(gl.BLEND);
-  for (const q of Q) { if (q.tex || q.o.ns || (q.o.a != null && q.o.a < 1) || q.o.e >= 1) continue; gl.uniformMatrix4fv(USH.uM, false, q.M); gl.bindVertexArray(q.mesh.vao); gl.drawElements(gl.TRIANGLES, q.mesh.n, q.mesh.type, 0); }
+  batchPrims();
+  gl.uniform1f(USH.uInst, 0);
+  for (const q of Q) { if (q.tex || q.mesh.prim || q.o.ns || (q.o.a != null && q.o.a < 1) || q.o.e >= 1) continue; gl.uniformMatrix4fv(USH.uM, false, q.M); gl.bindVertexArray(q.mesh.vao); gl.drawElements(gl.TRIANGLES, q.mesh.n, q.mesh.type, 0); }
+  gl.uniform1f(USH.uInst, 1);
+  for (const m of PRIMS) { const B = m.B; drawInst(m, m.seg, B[0].length + B[1].length + B[2].length + B[3].length); }
+  gl.uniform1f(USH.uInst, 0);
   gl.disable(gl.POLYGON_OFFSET_FILL);
   // cảnh chính
   gl.bindFramebuffer(gl.FRAMEBUFFER, msFBO); gl.viewport(0, 0, RW, RH);
@@ -610,19 +689,27 @@ function flush3D(dt) {
   gl.useProgram(P);
   gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix4fv(U.uLVP, false, LVP); gl.uniform3fv(U.uCam, CAMP);
   gl.uniform3fv(U.uFog, C(e.fog)); gl.uniform3fv(U.uSky, e.sky); gl.uniform3fv(U.uGnd, e.gnd); gl.uniform3fv(U.uSun, e.sun); gl.uniform3fv(U.uL, e.L);
-  gl.uniform1f(U.uFogD, e.fogD); gl.uniform1f(U.uNight, e.night); gl.uniform1f(U.uShOn, 1); gl.uniform1f(U.uOut, 0); gl.uniform1f(U.uToon, 1); gl.uniform2f(U.uShPx, 1 / SMS, 1 / SMS);
+  gl.uniform1f(U.uFogD, e.fogD); gl.uniform1f(U.uNight, e.night); gl.uniform1f(U.uShOn, 1); gl.uniform1f(U.uOut, 0); gl.uniform1f(U.uToon, 1); gl.uniform1f(U.uWet, e.wet || 0); gl.uniform2f(U.uShPx, 1 / SMS, 1 / SMS);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(U.uSh, 0);
   const one = q => { gl.uniformMatrix4fv(U.uM, false, q.M); gl.uniform3fv(U.uC, q.col); gl.uniform1f(U.uEmit, q.o.e || 0); gl.uniform1f(U.uPat, q.o.p || 0); gl.uniform1f(U.uA, q.o.a != null ? q.o.a : 1); gl.uniform1f(U.uSpec, q.o.s || 0); gl.bindVertexArray(q.mesh.vao); gl.drawElements(gl.TRIANGLES, q.mesh.n, q.mesh.type, 0); };
-  gl.disable(gl.BLEND);
-  for (const q of Q) if (!q.tex && !(q.o.a != null && q.o.a < 1) && !q.o.so) one(q);
-  // viền đen kiểu hoạt hình: vẽ mặt sau phình ra theo pháp tuyến
+  gl.disable(gl.BLEND); gl.uniform1f(U.uInst, 0);
+  for (const q of Q) if (!q.tex && !q.mesh.prim && !(q.o.a != null && q.o.a < 1) && !q.o.so) one(q);
+  gl.uniform1f(U.uInst, 1); gl.uniform1f(U.uA, 1);
+  for (const m of PRIMS) { const B = m.B; drawInst(m, m.seg + B[0].length, B[1].length + B[2].length + B[3].length + B[4].length); }
+  // viền kiểu hoạt hình: vẽ mặt sau phình ra theo pháp tuyến (gom theo loại khối và chiều lật)
   gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(U.uOut, OUTW);
-  for (const q of Q) { if (q.tex || !q.mesh.prim || q.o.ns || q.o.so || q.o.nol || (q.o.a != null && q.o.a < 1) || (q.o.e || 0) >= 0.9) continue; const M = q.M; const det = M[0] * (M[5] * M[10] - M[6] * M[9]) - M[4] * (M[1] * M[10] - M[2] * M[9]) + M[8] * (M[1] * M[6] - M[2] * M[5]); gl.frontFace(((q.mesh.cw !== (det < 0)) !== !!OUTF) ? gl.CW : gl.CCW); gl.uniformMatrix4fv(U.uM, false, M); gl.bindVertexArray(q.mesh.vao); gl.drawElements(gl.TRIANGLES, q.mesh.n, q.mesh.type, 0); }
-  gl.uniform1f(U.uOut, 0); gl.disable(gl.CULL_FACE); gl.frontFace(gl.CCW);
+  for (const m of PRIMS) { const B = m.B, s0 = m.seg + B[0].length;
+    gl.frontFace(((m.cw !== false) !== !!OUTF) ? gl.CW : gl.CCW); drawInst(m, s0, B[1].length);
+    gl.frontFace(((m.cw !== true) !== !!OUTF) ? gl.CW : gl.CCW); drawInst(m, s0 + B[1].length, B[2].length); }
+  gl.uniform1f(U.uOut, 0); gl.uniform1f(U.uInst, 0); gl.disable(gl.CULL_FACE); gl.frontFace(gl.CCW);
   if (SIGNTEX) {
     gl.useProgram(PT); gl.uniformMatrix4fv(UT.uVP, false, VP); gl.uniform3fv(UT.uCam, CAMP); gl.uniform3fv(UT.uFog, C(e.fog)); gl.uniform1f(UT.uFogD, e.fogD); gl.uniform3fv(UT.uSky, e.sky);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, SIGNTEX); gl.uniform1i(UT.uTex, 1); gl.bindVertexArray(QUAD.vao);
-    for (const q of Q) if (q.tex) { gl.uniformMatrix4fv(UT.uM, false, q.M); gl.uniform4fv(UT.uRect, q.rect); gl.uniform1f(UT.uEmit, q.emit); gl.uniform1f(UT.uRep, q.rep); gl.uniform1f(UT.uScroll, q.scroll); gl.drawElements(gl.TRIANGLES, 6, QUAD.type, 0); }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, SIGNTEX); gl.uniform1i(UT.uTex, 1);
+    // biển hiệu cũng vẽ theo lô: một lệnh cho tất cả
+    let nt = 0; for (const q of Q) if (q.tex) nt++;
+    if (TDATA.length < nt * TSTRIDE) TDATA = new Float32Array(Math.ceil(nt * 1.5) * TSTRIDE);
+    let w = 0; for (const q of Q) if (q.tex) { const M = q.M, r = q.rect; for (let k = 0; k < 16; k++) TDATA[w + k] = M[k]; TDATA[w + 16] = r[0]; TDATA[w + 17] = r[1]; TDATA[w + 18] = r[2]; TDATA[w + 19] = r[3]; TDATA[w + 20] = q.emit; TDATA[w + 21] = q.rep; TDATA[w + 22] = q.scroll; w += TSTRIDE; }
+    if (nt) { gl.bindBuffer(gl.ARRAY_BUFFER, TBUF); gl.bufferData(gl.ARRAY_BUFFER, TDATA, gl.STREAM_DRAW, 0, w); gl.bindVertexArray(QUAD.tvao); gl.drawElementsInstanced(gl.TRIANGLES, 6, QUAD.type, 0, nt); }
     gl.activeTexture(gl.TEXTURE0); gl.useProgram(P);
   }
   gl.enable(gl.BLEND); gl.depthMask(false);
@@ -782,6 +869,8 @@ function person3(M, look, o) {
   o = o || {}; const L = typeof look === 'string' ? (LOOKS[look] || LOOKS.co) : look;
   const s = L.small || 1, b = L.belly || 1, face = o.face || L.face || 'neutral', t = o.t || 0;
   M = X(M, m4.S(s, s, s));
+  // người ở xa (trên 32 m) bỏ các chi tiết chỉ còn 1-2 điểm ảnh: tai, cổ áo, mũi, má, đốm mắt
+  const fx = M[12] - CAMP[0], fy = M[13] - CAMP[1], fz = M[14] - CAMP[2], far = fx * fx + fy * fy + fz * fz > 1024;
   const sk = face === 'rage' ? mixc(C(L.skin), [0.95, 0.25, 0.2], 0.5) : C(L.skin);
   const shirt = C(L.shirt), pants = C(L.pants);
   const sw = o.walk ? Math.sin(t * 9) * 0.6 : 0;
@@ -799,7 +888,7 @@ function person3(M, look, o) {
     const br = 1 + Math.sin(t * 2.2) * 0.015;
     rbox(M, 0, 1.14, 0, 0.68 * b, 0.64 * br, 0.46 * b, shirt);
     const col2 = mixc(shirt, [1, 1, 1], 0.45);
-    for (const sd of [-1, 1]) rbox(X(M, m4.T(sd * 0.1, 1.44, 0.2 * b), m4.Rz(sd * 0.5)), 0, 0, 0, 0.17, 0.08, 0.07, col2);
+    if (!far) for (const sd of [-1, 1]) rbox(X(M, m4.T(sd * 0.1, 1.44, 0.2 * b), m4.Rz(sd * 0.5)), 0, 0, 0, 0.17, 0.08, 0.07, col2);
     if (L.backLogo) { const BM = X(M, m4.T(0, 1.2, -0.235 * b)); cyl(X(BM, m4.Rx(Math.PI / 2)), 0, 0, 0, 0.34, 0.02, 0.34, L.logoBg || '#1d1a2e', { nol: 1 }); box(X(BM, m4.Rz(0.5)), 0.03, 0.05, -0.012, 0.06, 0.2, 0.01, L.logoFg || '#ffc93c', { nol: 1 }); box(X(BM, m4.Rz(0.5)), -0.03, -0.06, -0.012, 0.06, 0.2, 0.01, L.logoFg || '#ffc93c', { nol: 1 }); box(BM, 0, -0.28, -0.005, 0.42, 0.06, 0.01, L.logoFg || '#ffc93c', { nol: 1 }); }
     if (L.cape) { const CM = X(M, m4.T(0, 1.46, -0.25 * b), m4.Rx(0.18 + Math.sin(t * 6) * 0.08 + (o.walk ? 0.35 : 0))); rbox(CM, 0, -0.5, -0.02, 0.72, 1.0, 0.04, L.cape); }
     if (L.dots) for (let i = 0; i < 6; i++) ball(M, -0.2 + (i % 3) * 0.2, 1.0 + Math.floor(i / 3) * 0.25, 0.235 * b, 0.07, 0.07, 0.02, L.dots, { nol: 1 });
@@ -822,7 +911,7 @@ function person3(M, look, o) {
   }
   const HM = X(M, m4.T(0, 1.9, 0), m4.Rz(o.tilt || 0), m4.Rx(o.nod || (o.shout ? -0.35 : 0)));
   ball(HM, 0, 0, 0, 0.92, 0.88, 0.9, sk);
-  ball(HM, 0.44, -0.03, 0, 0.11, 0.17, 0.11, sk); ball(HM, -0.44, -0.03, 0, 0.11, 0.17, 0.11, sk);
+  if (!far) { ball(HM, 0.44, -0.03, 0, 0.11, 0.17, 0.11, sk); ball(HM, -0.44, -0.03, 0, 0.11, 0.17, 0.11, sk); }
   const hair = C(L.hair), st = L.style || 'short';
   if (L.bald) { ball(HM, 0.41, 0.06, -0.08, 0.17, 0.24, 0.24, hair); ball(HM, -0.41, 0.06, -0.08, 0.17, 0.24, 0.24, hair); ball(HM, 0, 0.05, -0.38, 0.5, 0.25, 0.15, hair); }
   else if (!L.hat && !o.helmet) {
@@ -842,13 +931,12 @@ function person3(M, look, o) {
     ball(HM, sd * 0.15, 0.03, ez, 0.17 * big, 0.2 * big * hy, 0.1, '#fbf7f0');
     const pp = face === 'shock' || face === 'rage' ? 0.6 : 1;
     ball(HM, sd * 0.15 + (o.look || 0) * 0.02, 0.02 - (face === 'sad' ? 0.02 : 0), ez + 0.04, 0.1 * pp, 0.12 * pp * Math.min(1, hy + 0.3), 0.05, '#1d1a2e');
-    ball(HM, sd * 0.15 + 0.03, 0.07, ez + 0.065, 0.035, 0.035, 0.02, '#ffffff');
+    if (!far) ball(HM, sd * 0.15 + 0.03, 0.07, ez + 0.065, 0.035, 0.035, 0.02, '#ffffff');
   }
   if (L.glasses) for (const sd of [-1, 1]) { box(HM, sd * 0.15, 0.03, ez + 0.07, 0.22, 0.18, 0.015, '#9fd0ff', { a: 0.3, s: 1 }); rbox(HM, sd * 0.15, 0.12, ez + 0.07, 0.24, 0.035, 0.03, '#222'); rbox(HM, sd * 0.15, -0.06, ez + 0.07, 0.24, 0.03, 0.03, '#222'); }
   const brow = face === 'angry' || face === 'rage' ? 0.5 : face === 'sad' ? -0.4 : face === 'shock' ? -0.1 : 0;
   for (const sd of [-1, 1]) rbox(X(HM, m4.T(sd * 0.15, face === 'shock' ? 0.22 : 0.17, ez + 0.03), m4.Rz(-sd * brow)), 0, 0, 0, 0.18, 0.05, 0.05, mixc(hair, [0.1, 0.08, 0.07], 0.5));
-  ball(HM, 0, -0.06, 0.43, 0.11, 0.09, 0.1, mixc(sk, [0.75, 0.4, 0.35], 0.2));
-  for (const sd of [-1, 1]) ball(HM, sd * 0.26, -0.11, 0.33, 0.14, 0.08, 0.05, mixc(sk, PINK, 0.55));
+  if (!far) { ball(HM, 0, -0.06, 0.43, 0.11, 0.09, 0.1, mixc(sk, [0.75, 0.4, 0.35], 0.2)); for (const sd of [-1, 1]) ball(HM, sd * 0.26, -0.11, 0.33, 0.14, 0.08, 0.05, mixc(sk, PINK, 0.55)); }
   const my = -0.19, mz = 0.425;
   if (o.shout) ball(HM, 0, my - 0.03, mz - 0.02, 0.22, 0.2 + Math.abs(Math.sin(t * 18)) * 0.08, 0.06, '#5a1a1a');
   else if (face === 'shock') ball(HM, 0, my - 0.02, mz - 0.02, 0.12, 0.16, 0.06, '#5a1a1a');
@@ -2895,7 +2983,7 @@ function checkEarly() {
   return null;
 }
 // ===== 75-more.js: cơm trưa, trà đá, tan làm, karaoke =====
-ENV.rain = { fog: '#7d8794', top: '#3e4a58', hor: '#8f9aa6', sky: [0.4, 0.43, 0.5], gnd: [0.22, 0.22, 0.24], sun: [1.1, 1.15, 1.25], L: [-0.3, 0.8, -0.4], fogD: 0.012, night: 0.45, cloud: 1, shS: 38, expo: 1.05, sat: 0.95, rays: 0 };
+ENV.rain = { wet: 1, fog: '#7d8794', top: '#3e4a58', hor: '#8f9aa6', sky: [0.4, 0.43, 0.5], gnd: [0.22, 0.22, 0.24], sun: [1.1, 1.15, 1.25], L: [-0.3, 0.8, -0.4], fogD: 0.012, night: 0.45, cloud: 1, shS: 38, expo: 1.05, sat: 0.95, rays: 0 };
 ENV.kara = { fog: '#1a0f2e', top: '#0c0820', hor: '#2a1650', sky: [0.22, 0.14, 0.32], gnd: [0.1, 0.06, 0.14], sun: [1.4, 1.0, 1.6], L: [0.2, 0.9, 0.4], fogD: 0.0, night: 1, cloud: 0, shS: 8, expo: 1.15, sat: 1.3, rays: 0 };
 ENV.can = { fog: '#efe6d6', top: '#7fb6e6', hor: '#f3ead8', sky: [0.62, 0.6, 0.58], gnd: [0.44, 0.38, 0.3], sun: [2.2, 2.05, 1.85], L: [0.4, 0.8, 0.3], fogD: 0.0, night: 0, cloud: 0, shS: 12, expo: 1.0, sat: 1.18, rays: 0 };
 ENV.chieu = { fog: '#e9c9a0', top: '#5b8fd6', hor: '#f6cf9c', sky: [0.55, 0.5, 0.5], gnd: [0.42, 0.33, 0.25], sun: [3.0, 2.3, 1.5], L: [-0.7, 0.35, -0.5], fogD: 0.006, night: 0, cloud: 0.7, shS: 20, expo: 1.0, sat: 1.2, rays: 0.1 };

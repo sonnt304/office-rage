@@ -103,6 +103,8 @@ Người chơi nhập `wss://game.ten-mien-cua-ban.vn` vào ô "Máy chủ" (gam
   (tránh "trúng oan" do độ trễ). Trạng thái gửi 15 lần/giây, có nội suy vị trí.
 - Giới hạn 8 người/phòng, chống spam tin nhắn, tên người chơi được lọc ký tự.
 - Không lưu dữ liệu gì trên máy chủ; tiến độ chơi đơn (kết cục, tủ đồ, kỷ lục) lưu trong trình duyệt.
+- Dựng hình: mọi khối hộp, cầu, trụ và biển hiệu được vẽ theo lô (instancing), nên mỗi khung hình chỉ còn khoảng 30 đến 350 lệnh vẽ.
+  Điện thoại và máy yếu tự dùng mức nhẹ hơn (độ phân giải 1.25x, khử răng cưa 2x, bản đồ bóng 1024).
 
 ---
 
