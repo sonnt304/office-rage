@@ -24,6 +24,12 @@ tối thứ Sáu đi karaoke quẩy tung nóc. Mỗi tình huống bạn chọn:
 - Ba lựa chọn cho mỗi tình huống, mỗi lựa chọn có mini-game và kết quả riêng.
 - Nhiều cái kết, có kết thúc ẩn cho người thân thiện, ít bạo lực.
 - Mở khóa trang phục.
+- **Combo**: đập liên tục để nối combo, combo càng dài điểm nhân càng to (tới x4), có 7 nấc từ *Ngứa Tay* tới *THẦN ĐẬP PHÁ*.
+- **Biến cố trong ngày**: mỗi lần chơi bốc một biến cố (trọng lực mặt trăng, rò rỉ ga, sinh nhật sếp, sàn cao su...).
+- **Thử thách hôm nay**: cả ngày dùng chung một biến cố và bộ nhiệm vụ, có kỷ lục riêng.
+- **Đồ nghề**: dép tổ ong, chảo gang, bàn phím cơ, bình cứu hỏa, gậy tự sướng, cục gạch Nokia; mở dần theo thành tích cộng dồn.
+- Vết cà phê, mực, kem, bọt còn lại trên sàn; răng bay; bánh kem dính màn hình. Hạng mới SS và SSS.
+- Lời lẽ tục tĩu mặc định, có nút **Lời lẽ: lịch sự** ở màn hình chính để che từ tục.
 - **Đại Chiến Văn Phòng**: chế độ nhiều người chơi (tối đa 8 người) đấm nhau, ném nhau loạn xạ.
 
 ## Cấu trúc
