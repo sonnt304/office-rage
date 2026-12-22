@@ -40,6 +40,7 @@ header span{color:var(--mute);font-size:15px}
 #banner{position:absolute;z-index:3;left:0;right:0;top:40%;text-align:center;font-size:clamp(28px,6vw,64px);font-weight:800;color:var(--tom);text-shadow:0 4px 0 #000;display:none;pointer-events:none}
 .panel{position:absolute;z-index:4;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#120f26e6;overflow:auto}
 .panel.on{display:flex}
+.panel{justify-content:flex-start}.panel>:first-child{margin-top:auto}.panel>:last-child{margin-bottom:auto}
 .panel.clear{background:linear-gradient(90deg,#120f26e0,#120f26a0 60%,#120f2640)}
 .panel h2{margin:0 0 6px;font-size:clamp(30px,5vw,52px);line-height:1.05;color:var(--sun);font-weight:800;text-wrap:balance}
 .panel p{max-width:620px;margin:6px 0;color:var(--ink);font-size:17px}
@@ -92,7 +93,7 @@ header span{color:var(--mute);font-size:15px}
 .wd i{width:14px;height:14px;border-radius:50%;border:3px solid;display:inline-block}.wd.sel{background:#ffc93c;color:#1d1a2e;border-color:#ffc93c}.wd.lock{opacity:.5;cursor:default}
 .rank{display:flex;align-items:center;gap:14px;margin:6px 0 4px}
 .rank>b{font-size:54px;line-height:1;width:72px;height:72px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:#ffffff18;color:#fff}
-.rank>b.rS{background:#ffc93c;color:#2a2000}.rank>b.rA{background:#e8433a}.rank>b.rB{background:#f08a24}.rank>b.rC{background:#5b8def}
+.rank>b.rS{background:#ffc93c;color:#2a2000}.rank>b.rSS,.rank>b.rSSS{background:linear-gradient(135deg,#ff4d3d,#ffc93c 55%,#7df9ff);color:#1d1a2e;width:auto;min-width:72px;padding:0 10px;font-size:44px}.rank>b.rA{background:#e8433a}.rank>b.rB{background:#f08a24}.rank>b.rC{background:#5b8def}
 .rank span{font-size:18px}.rank span b{color:#ffc93c;font-size:24px}
 ul.miss{list-style:none;padding:0;margin:4px 0 6px;font-size:14px;color:var(--mute)}ul.miss li.ok{color:#7dffa8}
 /* toàn màn hình */
@@ -412,7 +413,7 @@ void main(){ vec2 d = (uSunUv - vUv) / 56.0; vec2 uv = vUv; float w = 1.0; vec3 
   o = vec4(acc / 56.0 * uStr, 1.0); }`;
 const FS_POST = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uScene, uBloom, uRays; uniform vec2 uPx; uniform float uPaint, uTime, uExpo, uSat, uImp;
+uniform sampler2D uScene, uBloom, uRays; uniform vec2 uPx; uniform float uPaint, uTime, uExpo, uSat, uImp, uRage;
 vec3 P(vec2 uv){ vec3 c = texture(uScene, uv).rgb; return c / (1.0 + c); }
 vec3 kuwa(vec2 uv){
   vec3 bestM = vec3(0.0); float bestV = 1e9;
@@ -444,6 +445,7 @@ void main(){
   c = clamp(c, 0.0, 1.0);
   c = pow(c, vec3(1.0 / 2.2));
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.14);
+  if (uRage > 0.01) { float lr = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = clamp(mix(vec3(lr), c, 1.0 + uRage * 0.35), 0.0, 1.0); c = mix(c, c * vec3(1.1, 0.9, 0.84), uRage * 0.5); vec2 qr = (vUv - 0.5) * vec2(1.0, 0.8); float vg = smoothstep(0.22, 0.62, length(qr)); c = mix(c, vec3(0.42, 0.03, 0.05), vg * uRage * (0.5 + 0.2 * sin(uTime * 8.0))); c = clamp(c, 0.0, 1.0); }
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.55;
   c = mix(c, vec3(1.0, 0.97, 0.9), uImp * uImp * 0.45);
   if (uPaint > 0.5) { vec2 fc = gl_FragCoord.xy; float weave = (sin(fc.x * 1.7) * sin(fc.y * 1.7)) * 0.018 + (hash(floor(fc / 3.0)) - 0.5) * 0.03; c *= 1.0 + weave; }
@@ -585,7 +587,7 @@ function initGL() {
   [PSKY, USKY] = program(VS_Q, FS_SKY, ['uInv', 'uCam', 'uTop', 'uHor', 'uSunDir', 'uSunCol', 'uTime', 'uCloud']);
   [PBR, UBR] = program(VS_Q, FS_BRIGHT, ['uTex', 'uPx']);
   [PBL, UBL] = program(VS_Q, FS_BLUR, ['uTex', 'uDir']);
-  [PPO, UPO] = program(VS_Q, FS_POST, ['uScene', 'uBloom', 'uRays', 'uPx', 'uPaint', 'uTime', 'uExpo', 'uSat', 'uImp']);
+  [PPO, UPO] = program(VS_Q, FS_POST, ['uScene', 'uBloom', 'uRays', 'uPx', 'uPaint', 'uTime', 'uExpo', 'uSat', 'uImp', 'uRage']);
   [PRY, URY] = program(VS_Q, FS_RAYS, ['uTex', 'uSunUv', 'uStr']);
   [PT, UT] = program(VS_T, FS_T, ['uVP', 'uTex', 'uFogD', 'uFog', 'uCam', 'uSky']);
   QUAD = mkMesh([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2, 0, 2, 3]);
@@ -740,7 +742,7 @@ function flush3D(dt) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scTex); gl.uniform1i(UPO.uScene, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, brTex); gl.uniform1i(UPO.uBloom, 1);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, rayTex); gl.uniform1i(UPO.uRays, 2);
-  gl.uniform2f(UPO.uPx, 1 / RW, 1 / RH); gl.uniform1f(UPO.uPaint, paint ? 1 : 0); gl.uniform1f(UPO.uTime, T % 100); gl.uniform1f(UPO.uExpo, e.expo); gl.uniform1f(UPO.uSat, e.sat); gl.uniform1f(UPO.uImp, typeof IMPACT === 'number' ? Math.min(1, IMPACT) : 0);
+  gl.uniform2f(UPO.uPx, 1 / RW, 1 / RH); gl.uniform1f(UPO.uPaint, paint ? 1 : 0); gl.uniform1f(UPO.uTime, T % 100); gl.uniform1f(UPO.uExpo, e.expo); gl.uniform1f(UPO.uSat, e.sat); gl.uniform1f(UPO.uImp, typeof IMPACT === 'number' ? Math.min(1, IMPACT) : 0); gl.uniform1f(UPO.uRage, rageLevel());
   quad(); gl.activeTexture(gl.TEXTURE0);
   Q.length = 0;
 }
@@ -866,7 +868,7 @@ Object.assign(LOOKS.me, { style: 'side' }); Object.assign(LOOKS.boss, { style: '
 Object.assign(LOOKS.co, { style: 'short' }); Object.assign(LOOKS.baquan, { style: 'bun' }); Object.assign(LOOKS.nb, { style: 'spiky' }); Object.assign(LOOKS.bun, { style: 'short' });
 const PINK = C('#ff8f9a');
 function person3(M, look, o) {
-  o = o || {}; const L = typeof look === 'string' ? (LOOKS[look] || LOOKS.co) : look;
+  o = o || {}; if (look === LOOKS.me && !o.prop && !o.sit && RUN && RUN.gear && RUN.gear.prop && rageOn()) o = Object.assign({}, o, { prop: RUN.gear.prop }); const L = typeof look === 'string' ? (LOOKS[look] || LOOKS.co) : look;
   const s = L.small || 1, b = L.belly || 1, face = o.face || L.face || 'neutral', t = o.t || 0;
   M = X(M, m4.S(s, s, s));
   // người ở xa (trên 32 m) bỏ các chi tiết chỉ còn 1-2 điểm ảnh: tai, cổ áo, mũi, má, đốm mắt
@@ -956,6 +958,11 @@ function drawProp(M, p) {
   else if (p === 'money') box(M, 0, 0.05, 0.05, 0.22, 0.02, 0.12, '#58c46a');
   else if (p === 'usb') box(M, 0, 0.05, 0, 0.06, 0.16, 0.03, '#ffc93c', { e: 0.5 });
   else if (p === 'note') box(M, 0, 0.05, 0.02, 0.14, 0.14, 0.01, '#ffe66b');
+  else if (p === 'dep') { rbox(M, 0, -0.16, 0.03, 0.17, 0.4, 0.04, '#3a7bd5'); box(M, 0, -0.1, 0.06, 0.18, 0.06, 0.04, '#ffffff'); for (let i = 0; i < 3; i++) box(M, 0, -0.22 - i * 0.09, 0.052, 0.11, 0.025, 0.01, '#2a5fae'); }
+  else if (p === 'chao') { box(M, 0, -0.14, 0.03, 0.06, 0.34, 0.06, '#5a3a22'); const PM = X(M, m4.T(0, -0.56, 0.03), m4.Rx(Math.PI / 2)); cyl(PM, 0, 0, 0, 0.68, 0.1, 0.68, '#26262b', { s: 1 }); cyl(PM, 0, -0.055, 0, 0.56, 0.02, 0.56, '#55555f', { s: 1 }); }
+  else if (p === 'binhch') { cyl(M, 0, 0.12, 0.06, 0.22, 0.52, 0.22, '#d8262b', { s: 1 }); box(M, 0, 0.42, 0.06, 0.08, 0.08, 0.16, '#222'); cyl(M, 0, 0.42, 0.18, 0.06, 0.06, 0.06, '#111'); box(M, 0, 0.14, 0.17, 0.12, 0.1, 0.01, '#ffffff'); }
+  else if (p === 'selfie') { cyl(X(M, m4.Rx(-0.5)), 0, 0.4, 0, 0.04, 0.85, 0.04, '#222'); box(X(M, m4.Rx(-0.5)), 0, 0.85, 0, 0.13, 0.24, 0.03, '#111'); box(X(M, m4.Rx(-0.5)), 0, 0.85, 0.018, 0.11, 0.2, 0.005, '#ff5d8f', { e: 0.9 }); }
+  else if (p === 'nokia') { rbox(M, 0, 0.1, 0.02, 0.13, 0.3, 0.07, '#2a3550'); box(M, 0, 0.17, 0.057, 0.09, 0.07, 0.005, '#9fdc6a', { e: 0.6 }); for (let i = 0; i < 3; i++) box(M, 0, 0.06 - i * 0.035, 0.057, 0.08, 0.02, 0.005, '#c9cfdc'); }
 }
 function wheel(M, x, y, z, r, w) { cyl(X(M, m4.T(x, y, z), m4.Rz(Math.PI / 2)), 0, 0, 0, r, w, r, '#1c1c22'); cyl(X(M, m4.T(x, y, z), m4.Rz(Math.PI / 2)), 0, 0, 0, r * 0.5, w + 0.02, r * 0.5, '#9a9aa4', { s: 1 }); }
 function scooter(M, col) {
@@ -1374,31 +1381,49 @@ const FALLBACK = { id: 'song', t: 'Sống Sót Qua Thứ Hai', x: 'Bạn về t�
 
 // ===== 66-story.js: lời thoại, bong bóng, nhiệm vụ, điểm, hiệu ứng va chạm =====
 const LINES = {
-  suv: ['Tránh ra thằng ranh, xe sếp đây!', 'Đi xe máy thì né ra, đồ nhà quê!', 'Kẹo cao su tặng mày đấy, khỏi cảm ơn!', 'Bấm còi nữa đi, bố mày nghe không rõ!'],
-  csgt: ['Đứng lại! Giấy tờ đâu?', 'Mày biết mày sai gì chưa hả?', 'Thổi vào đây! Thổi mạnh lên!', 'Hôm nay anh thiếu chỉ tiêu, em thông cảm nhé.'],
-  xang: ['Bình xăng: "Bố mày mệt rồi, tự đẩy đi."', 'Kim xăng chỉ chữ E... E là "Em chết rồi".', '(Xe ho khù khụ như ông già hút thuốc lào rồi tắt ngóm)'],
-  xeom: ['Đi đâu em, anh chở rẻ như cho!', 'Xe mày ngỏm rồi, lên đây anh chở!', 'Đường này anh thuộc từng cái ổ gà!', 'Đi app làm cái gì, đi anh đây này!'],
-  hop: ['Họp gấp! Năm phút thôi... (hai tiếng)', 'Mang laptop theo, sếp đang cáu như chó!', 'Slide có 74 trang thôi, đọc vèo cái là xong!'],
-  cong: ['Ơ file này của tao mà?', 'Dự án này tao thức trắng ba đêm đấy sếp ạ!', 'Mượn tí công thôi, làm gì mà căng?'],
-  mayin: ['BÍP BÍP: Kẹt giấy. Tự xử đi.', 'Máy in: "Bố mày không in đấy, làm gì nhau?"', 'BÍP: Hết mực. Hết luôn cả kiên nhẫn.'],
-  sinhnhat: ['Góp 200 nghìn mua quà sếp, không góp là biết tay!', 'Ai chưa góp thì ghi tên vào sổ đen nhé!', 'Góp đi, đừng có kẹt xỉ như thế!'],
-  it: ['Đổi mật khẩu đi, 16 ký tự kèm một bài thơ lục bát!', 'Lại 123456 à? Cả công ty dùng rồi ông ơi!', 'Máy dính virus do ông xem cái gì đấy hả?'],
-  scold: ['Làm ăn như hạch thế này à?!', 'Báo cáo font Comic Sans, mắt cậu để dưới gót chân à?!', 'Tôi trả lương để cậu lướt TikTok à?!', 'Deadline là hôm qua, cậu ngủ đông à?!', 'Ngu như bò mà cứ tỏ ra nguy hiểm!']
+  suv: ['Tránh ra thằng ranh, xe sếp đây!', 'Đi xe máy thì né ra, đồ nhà quê!', 'Kẹo cao su tặng mày đấy, khỏi cảm ơn!', 'Bấm còi nữa đi, bố mày nghe không rõ!', 'Xe ba tỷ đây, xước một vết mày bán nhà đền nhé!', 'Đi cái xe cà tàng mà cũng đòi chen, biến!', 'Đéo nhường đấy, làm gì được nhau?', 'Còi cái lồn gì mà còi, câm mồm!', 'Nhìn cái mặt mày đã thấy nghèo rồi!'],
+  csgt: ['Đứng lại! Giấy tờ đâu?', 'Mày biết mày sai gì chưa hả?', 'Thổi vào đây! Thổi mạnh lên!', 'Hôm nay anh thiếu chỉ tiêu, em thông cảm nhé.', 'Chạy đi đâu? Chạy đằng trời à?', 'Biên bản ba trang đây, ký từng trang cho anh!', 'Nhìn mặt là anh biết vi phạm rồi, khỏi cãi!', 'Gương đâu? Không gương thì soi mặt vào đâu?'],
+  xang: ['Bình xăng: "Bố mày mệt rồi, tự đẩy đi."', 'Kim xăng chỉ chữ E... E là "Em chết rồi".', '(Xe ho khù khụ như ông già hút thuốc lào rồi tắt ngóm)', 'Bình xăng: "Đổ ba chục nghìn mà đòi chạy khắp Hà Nội, ảo vãi lồn!"', '(Xe rú lên như con chó bị giẫm đuôi rồi tắt hẳn)', 'Kim xăng: "Mày nuôi tao bằng niềm tin à, thằng ngu?"'],
+  xeom: ['Đi đâu em, anh chở rẻ như cho!', 'Xe mày ngỏm rồi, lên đây anh chở!', 'Đường này anh thuộc từng cái ổ gà!', 'Đi app làm cái gì, đi anh đây này!', 'Lên đi em, anh chở bay như tên lửa, ngã thì tự chịu!', 'Đi Grab làm đéo gì, anh rẻ hơn, nói chuyện hay hơn!', 'Xe mày như cái xe bò ấy, lên xe anh cho sướng!'],
+  kid: ['Cháu bấm hết rồi nhé! Tầng nào cũng dừng!', 'Hí hí, chú tức à? Tức thì làm gì cháu?', 'Mẹ cháu bảo bấm nút là vui lắm!'],
+  bunmam: ['Bún mắm nêm đây, thơm phức cả tòa nhà!', 'Ăn sáng trong thang máy là quyền của anh!', 'Ngửi thử đi, mắm này chuẩn vị lắm đấy!', 'Chê mùi à? Mũi mày đéo biết thưởng thức!'],
+  ket: ['Thang kẹt rồi, đứng im đấy, tao gọi kỹ thuật!', 'Đứa nào nhảy trong thang thế hả?!', 'Bình tĩnh! Thang kẹt có hai tiếng thôi!', 'Đừng có bấm loạn lên, đồ ngu!'],
+  quatai: ['Quá tải! Đứa vào sau cùng cút xuống!', 'Bíp bíp! Ra bớt một người, không đi đâu hết!', 'Thóp bụng vào mà đứng, chật như cá mòi!', 'Tao vào trước, mày đợi chuyến sau, thế thôi!'],
+  hop: ['Họp gấp! Năm phút thôi... (hai tiếng)', 'Mang laptop theo, sếp đang cáu như chó!', 'Slide có 74 trang thôi, đọc vèo cái là xong!', 'Họp tiếp! Ai đi vệ sinh là trừ lương!', 'Họp để lên lịch cho cuộc họp tuần sau!', 'Bật cam lên! Tao biết mày đang ngủ!'],
+  cong: ['Ơ file này của tao mà?', 'Dự án này tao thức trắng ba đêm đấy sếp ạ!', 'Mượn tí công thôi, làm gì mà căng?', 'Ý tưởng của mày, nhưng tao trình bày hay hơn, thế thôi!', 'Tao chỉ "tham khảo" có 100% thôi mà!', 'Sếp khen tao rồi, mày cay à? Cay thì ăn ớt đi!'],
+  mayin: ['BÍP BÍP: Kẹt giấy. Tự xử đi.', 'Máy in: "Bố mày không in đấy, làm gì nhau?"', 'BÍP: Hết mực. Hết luôn cả kiên nhẫn.', 'Máy in: "In cái con khỉ, lấy tay mà chép!"', 'BÍP BÍP: Lỗi 0xĐMMM. Khởi động lại cả cuộc đời mày đi.', '(Máy in nhai tờ giấy rồi nhổ thẳng vào mặt bạn)'],
+  sinhnhat: ['Góp 200 nghìn mua quà sếp, không góp là biết tay!', 'Ai chưa góp thì ghi tên vào sổ đen nhé!', 'Góp đi, đừng có kẹt xỉ như thế!', 'Góp 500! Không góp thì đừng có ăn bánh, đồ keo kiệt!', 'Sếp thích túi hiệu, góp ít là sếp biết mặt đấy!', 'Viết thiệp đi: "Chúc sếp sống lâu". Cấm viết bậy!'],
+  it: ['Đổi mật khẩu đi, 16 ký tự kèm một bài thơ lục bát!', 'Lại 123456 à? Cả công ty dùng rồi ông ơi!', 'Máy dính virus do ông xem cái gì đấy hả?', 'Đứa nào cài game lên máy công ty, khai ra!', 'Tắt đi bật lại chưa? Chưa à? Ngu thế!', 'Mật khẩu phải có chữ hoa, chữ thường, số, ký tự lạ và nước mắt của mày!'],
+  scold: ['Làm ăn như hạch thế này à?!', 'Báo cáo font Comic Sans, mắt cậu để dưới gót chân à?!', 'Tôi trả lương để cậu lướt TikTok à?!', 'Deadline là hôm qua, cậu ngủ đông à?!', 'Ngu như bò mà cứ tỏ ra nguy hiểm!', 'Cậu làm việc như con cá vàng, ba giây là quên sạch!', 'Não cậu để chế độ máy bay à?!', 'Báo cáo này con chó nhà tôi viết còn hay hơn!', 'Đéo hiểu sao tôi vẫn chưa đuổi cậu!', 'Lương thì đòi tăng, việc thì làm như cứt!', 'Cậu là lý do công ty phải mua thêm thuốc đau đầu!'],
+  baquan: ['Chị nghe hết rồi, Tết này mày ăn cám nhé!', 'Sếp mày còn nợ chị ba tháng tiền trà đá đấy!', 'Ngồi thì gọi đồ, không gọi thì biến!', 'Mặt mày hôm nay như đít nồi, lại bị sếp chửi à?'],
+  nhau: ['Đi nhậu! Đứa nào không đi là đồ hèn!', 'Trăm phần trăm! Ai uống nửa là con!', 'Uống đi, mai tính tiếp, sếp đéo biết đâu!', 'Lẩu dê nhé, bổ thận, xả stress!'],
+  sepban: ['Ơ cậu cũng ở đây à? Mai nộp báo cáo cho tôi.', 'Ngồi trà đá giờ làm việc à? Hay nhỉ!', 'Gọi cho tôi cốc trà, cậu trả nhé.', 'Nhìn gì? Sếp cũng là người, cũng cần hóng chuyện!'],
+  mua: ['Mưa to rồi, dạt hết vào trong!', 'Mưa như trút, ướt như chuột lột!', 'Ông trời cũng ghét thứ Hai, khóc cả buổi chiều!'],
+  door: ['Lương tháng này đâu?!', 'Về muộn thế? Lại đi nhậu à?', 'Mèo nôn vào giày rồi, tự mà dọn!', 'Cơm nguội rồi, tự hâm mà ăn!']
 };
 const REPLY = {
-  red: ['Hôm nay bố mày không nhịn nữa!', 'Mày tới số rồi con ạ!', 'Ngứa mắt mày lâu lắm rồi!', 'Chuẩn bị ăn hành đi!'],
-  orange: ['Mẹ kiếp! Chịu hết nổi rồi!', 'Con mẹ nó chứ!', 'Á á á! Điên mất thôi!', 'Thế thôi! Bố nghỉ!'],
-  grey: ['Dạ... vâng ạ...', 'Dạ em ngu, em xin lỗi ạ...', '(Nuốt cục tức vào bụng)', 'Vâng, tại em hết, tại em hết.'],
-  gold: ['Khoan đã, xem cái này đã...', 'Bình tĩnh, nhìn đây này!']
+  red: ['Hôm nay bố mày không nhịn nữa!', 'Mày tới số rồi con ạ!', 'Ngứa mắt mày lâu lắm rồi!', 'Chuẩn bị ăn hành đi!', 'Đứng yên đấy cho tao vả!', 'Hôm nay mày bay, bố mày trả tiền vé!', 'Đm, ăn đòn đi!', 'Mày thích gây sự à? Chiều luôn!', 'Cho mày đi đầu thai làm con muỗi!'],
+  orange: ['Mẹ kiếp! Chịu hết nổi rồi!', 'Con mẹ nó chứ!', 'Á á á! Điên mất thôi!', 'Thế thôi! Bố nghỉ!', 'Đéo chịu được nữa rồi!', 'Vãi cả lồn, ngày gì mà như cứt thế này!', 'Đmmm! Thứ Hai chó chết!', 'Ức chế vãi chưởng!'],
+  grey: ['Dạ... vâng ạ...', 'Dạ em ngu, em xin lỗi ạ...', '(Nuốt cục tức vào bụng)', 'Vâng, tại em hết, tại em hết.', '(Cười tươi, trong đầu chửi một bài dài ba trang)', 'Dạ vâng... (đồ chó)', '(Hít thở sâu, đếm đến một nghìn)'],
+  gold: ['Khoan đã, xem cái này đã...', 'Bình tĩnh, nhìn đây này!', 'Tôi có cái này hay lắm, muốn xem không?']
 };
 const REACT = {
-  grey: ['Ngoan thế có phải tốt không.', 'Biết điều đấy!', 'Thế mới là nhân viên gương mẫu.', 'Mai nhớ đến sớm, nghe chưa?'],
-  orange: ['Ơ thằng này điên à?', 'Thứ Hai mà, kệ nó.', 'Gọi bảo vệ!', 'Quay lại, quay lại đi!'],
-  gold: ['...Thôi được, mày thắng.', 'Sao mày biết chuyện đó?!', 'Khoan, mình nói chuyện riêng nhé.']
+  grey: ['Ngoan thế có phải tốt không.', 'Biết điều đấy!', 'Thế mới là nhân viên gương mẫu.', 'Mai nhớ đến sớm, nghe chưa?', 'Hèn thế, nhưng mà được việc.', 'Thằng này dễ bắt nạt ghê.'],
+  orange: ['Ơ thằng này điên à?', 'Thứ Hai mà, kệ nó.', 'Gọi bảo vệ!', 'Quay lại, quay lại đi!', 'Đm, nó lên cơn rồi!', 'Chửi hay vãi, ghi âm lại đi!', 'Ai cho nó uống cà phê thế?!'],
+  gold: ['...Thôi được, mày thắng.', 'Sao mày biết chuyện đó?!', 'Khoan, mình nói chuyện riêng nhé.', 'Đừng nói với ai nhé, tao xin mày đấy!']
 };
-const BARK_HIT = ['Mắt mày để dưới mông à?!', 'Đi đứng như ma đuổi thế!', 'Bằng lái mua ngoài chợ à?!', 'Thằng điên!', 'Mả cha mày lái kiểu gì thế?!', 'Bố láo!', 'Ối giời ơi cái xe của tao!'];
-const BARK_COFFEE = ['Cà phê là chân ái!', 'Sống lại rồi!', 'Thêm cốc nữa là bay như diều!'];
-const BARK_OFFICE = ['Đứa nào ăn vụng sữa chua của tao?', 'Wifi như hạch!', 'Ai chỉnh máy lạnh 16 độ, muốn chết cóng à?', 'Còn 6 tiếng nữa mới về, giết tao đi...', 'Trưa nay ăn gì? Lại cơm rang à?', 'Sếp tới kìa... à không, nhầm.', 'Đứa nào nấu mì tôm trong phòng thế?', 'Thứ Hai dài như cái sớ.'];
+const BARK_HIT = ['Mắt mày để dưới mông à?!', 'Đi đứng như ma đuổi thế!', 'Bằng lái mua ngoài chợ à?!', 'Thằng điên!', 'Mả cha mày lái kiểu gì thế?!', 'Bố láo!', 'Ối giời ơi cái xe của tao!', 'Đm thằng chó!', 'Lái như lồn!', 'Đền tiền đây, thằng ôn!', 'Đi xe kiểu đéo gì vậy?!', 'Óc chó à?!', 'Tao nhớ mặt mày rồi đấy!', 'Cút về quê mà lái!'];
+const BARK_COFFEE = ['Cà phê là chân ái!', 'Sống lại rồi!', 'Thêm cốc nữa là bay như diều!', 'Caffeine vào người, thằng nào cản là chết!', 'Đắng như cuộc đời, nhưng ngon!'];
+const BARK_OFFICE = ['Đứa nào ăn vụng sữa chua của tao?', 'Wifi như hạch!', 'Ai chỉnh máy lạnh 16 độ, muốn chết cóng à?', 'Còn 6 tiếng nữa mới về, giết tao đi...', 'Trưa nay ăn gì? Lại cơm rang à?', 'Sếp tới kìa... à không, nhầm.', 'Đứa nào nấu mì tôm trong phòng thế?', 'Thứ Hai dài như cái sớ.', 'Đứa nào đánh rắm đấy, thối vãi!', 'Excel lại đơ, đm Microsoft!', 'Lương chưa về mà tiền nhà về rồi.', 'Đứa nào lấy sạc của tao, trả đây!', 'Họp nữa thì tao nhảy lầu... đùa thôi, tao nhảy việc.', 'Deadline dí như chó đuổi.'];
+// nạn nhân bị hất bay
+const BARK_PAIN = ['ÁÁÁÁ!', 'Ối mẹ ơi!', 'Răng tao!!!', 'Đm đau vãi!', 'Cứu tôi với!', 'Thằng chó này!', 'Mông tao!', 'Á đù!', 'Đcm mày!', 'Gãy lưng rồi!', 'Tao kiện mày!', 'Ui da cái đầu!', 'Bay rồi, bay rồi!', 'Bảo hiểm có trả không?!', 'Á á á, con lạy anh!', 'Mày chết với tao!'];
+// người chơi gào khi combo lên nấc
+const BARK_COMBO = ['Đứa nào nữa?!', 'Tới đây hết đi!', 'Xả hết! Xả hết!', 'Đã quá đi mất!', 'Bố mày đang lên đồng!', 'Đmmm, phê vãi!', 'Hôm nay tao là bão!', 'Thêm nữa! Thêm nữa!', 'Ai bảo hôm nay thứ Hai?!', 'Vỡ hết cho tao!'];
+const COMBO_END = ['Đã tay vãi!', 'Hả giận chưa?', 'Xả stress thành công.', 'Tâm hồn nhẹ như bông.', 'Văn phòng cần sửa sang lại.', 'Bảo hiểm khóc thét.'];
+// dân mạng xem livestream
+const LIVE_CMT = ['xem lại đi ae 🤣', 'đỉnh vãi', 'thằng này điên thật', 'cho xin link full', 'ai quen nạn nhân không?', 'like để may mắn', 'vcl bay xa thế', 'đúng sếp tao luôn', 'công ty nào tuyển người này vậy?', 'đm cười đau bụng', 'quả này lên báo', 'tag sếp vào xem', 'ủa có ai gọi bảo vệ chưa', 'bay đẹp hơn cả pháo hoa', 'xin vía xả stress', 'hôm nay mới là thứ Hai thôi đấy'];
+// chữ tượng thanh khi hất người
+const ONO = ['BỐP!', 'HUỴCH!', 'BỊCH!', 'RẮC!', 'CHÁT!', 'UỲNH!', 'BẸP!', 'PHỊCH!', 'CỐP!', 'BỤP!', 'ẦM!', 'BINH!'];
 // bong bóng thoại trong thế giới 3D
 const BARKS = [];
 function say(pf, s, dur, col, bg) { if (BARKS.some(b => b.s === s && b.t < b.dur - 0.3)) return; BARKS.push({ pf, s, t: 0, dur: dur || 2.6, col: col || '#1d1a2e', bg: bg || '#ffffff' }); if (BARKS.length > 6) BARKS.shift(); }
@@ -1415,7 +1440,7 @@ function drawBarks(dt) {
 // chữ tượng thanh, va chạm, dừng hình
 const FX3D = []; let IMPACT = 0, HITSTOP = 0, SPEEDL = 0;
 function hitFX(p3, s, power, col) {
-  power = power == null ? 0.7 : power;
+  power = power == null ? 0.7 : power; s = rageWord(s, power); rageImpact(p3, power);
   IMPACT = Math.max(IMPACT, power * power); if (power >= 0.5) HITSTOP = Math.max(HITSTOP, 0.03 + power * 0.09); shake = Math.max(shake, 0.25 + power * 0.5);
   FX3D.push({ p: p3.slice(), s, t: 0, col: col || '#ffd24a', r: rnd(-0.25, 0.25), k: 0.45 + power * 0.55 }); if (FX3D.length > 8) FX3D.shift();
   const q = project(p3); if (power < 0.3) shake = Math.max(0, shake - 0.15); burst(q.x, q.y, 8 + Math.round(power * 30), ['#fff', '#ffd24a', '#ff4d3d'], 300 + power * 300, 0.8);
@@ -1451,34 +1476,45 @@ const MISSIONS = [
   { id: 'spin', t: 'Xoay quăng sếp ra cửa sổ', test: () => RUN.stats.spinWindow },
   { id: 'roof', t: 'Đứng trên nóc xe SUV', test: () => S.flags.suvRode },
   { id: 'guardko', t: 'Hạ gục bảo vệ trong trận tay đôi', test: () => RUN.stats.guardKO },
-  { id: 'chill', t: 'Gặp sếp khi Máu Điên dưới 30', test: () => RUN.stats.bossMd != null && RUN.stats.bossMd < 30 }
+  { id: 'chill', t: 'Gặp sếp khi Máu Điên dưới 30', test: () => RUN.stats.bossMd != null && RUN.stats.bossMd < 30 },
+  { id: 'combo10', t: 'Đạt combo 10', test: () => RUN.combo && RUN.combo.best >= 10 },
+  { id: 'combo25', t: 'Đạt combo 25', test: () => RUN.combo && RUN.combo.best >= 25 },
+  { id: 'splat20', t: 'Bày bẩn 20 vết trên sàn', test: () => (RUN.stats.splats || 0) >= 20 },
+  { id: 'teeth5', t: 'Làm rụng 5 cái răng', test: () => (RUN.stats.teeth || 0) >= 5 }
 ];
 let RUN = null;
-function newRun() {
-  const ms = shuffle(MISSIONS).slice(0, 3);
-  RUN = { score: 0, missions: ms, done: {}, stats: { fart: false, hits: 0, coffee: 0, mails: 0, props: 0, people: 0, jumps: 0, tasks: 0, ga: 0, orange: 0, maxFly: 0, arrived: false, arrive: 0, suplex: false, spinWindow: false, bossMd: null }, pop: [] };
+function newRun(daily) {
+  const r = daily ? rng(+dayKey().replace(/-/g, '') * 104729) : Math.random;
+  const mod = daily ? dayMod() : MODS[Math.floor(Math.random() * MODS.length)];
+  const pool = MISSIONS.slice(); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  RUN = { score: 0, missions: pool.slice(0, mod.nm || 3), done: {}, mod, gear: curGear(), daily: !!daily, t0: T, combo: { n: 0, t: 0, best: 0, tier: -1, pulse: 0 }, live: [], stats: { fart: false, hits: 0, coffee: 0, mails: 0, props: 0, people: 0, jumps: 0, tasks: 0, ga: 0, orange: 0, maxFly: 0, arrived: false, arrive: 0, suplex: false, spinWindow: false, bossMd: null, teeth: 0, splats: 0 }, pop: [] };
+  if (mod.md && S) S.md = Math.max(S.md, mod.md);
 }
-function addScore(n, why) { if (!RUN) return; RUN.score += n; RUN.pop.push({ s: (n > 0 ? '+' : '') + n + (why ? ' ' + why : ''), t: 0 }); }
+function addScore(n, why) { if (!RUN) return; if (n > 0 && why !== 'nhiệm vụ') n = Math.round(n * comboMult() * scoreK()); RUN.score += n; if (RUN.pop.length > 7) RUN.pop.shift(); RUN.pop.push({ s: (n > 0 ? '+' : '') + n + (why ? ' ' + why : ''), t: 0 }); }
 function checkMissions() {
   if (!RUN || !S) return;
   for (const m of RUN.missions) if (!RUN.done[m.id] && m.test()) { RUN.done[m.id] = 1; addScore(250, 'nhiệm vụ'); RUN.toast = { s: 'Nhiệm vụ xong: ' + m.t, t: 0 }; sfx.good(); }
 }
-function rankOf(sc) { return sc >= 1800 ? 'S' : sc >= 1200 ? 'A' : sc >= 700 ? 'B' : sc >= 350 ? 'C' : 'D'; }
+function rankOf(sc) { return sc >= 9000 ? 'SSS' : sc >= 5000 ? 'SS' : sc >= 2500 ? 'S' : sc >= 1500 ? 'A' : sc >= 800 ? 'B' : sc >= 400 ? 'C' : 'D'; }
 function drawRunHud(dt) {
   if (!RUN || !G || G.kind === 'kara' || G.kind === 'arena') return;
   if (!RUN.hy || T - RUN.hyT > 1) { RUN.hyT = T; try { const r = hudEl.getBoundingClientRect(), sc = cv.height / (cv.clientHeight || 1); RUN.hy = Math.max(Y0 + 8, (r.bottom * sc - OYp) / K + 6); } catch (e) { RUN.hy = Y0 + 60; } }
   const x = X0 + 12, y = RUN.hy;
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'; rr(x, y, 260, 28 + RUN.missions.length * 18, 10); ctx.fill();
+  comboTick(dt);
+  const extra = RUN.mod ? 1 : 0; ctx.fillStyle = 'rgba(0,0,0,0.4)'; rr(x, y, 300, 28 + (RUN.missions.length + extra) * 18, 10); ctx.fill();
+  if (extra) txt('Biến cố: ' + RUN.mod.t + (RUN.gear && RUN.gear.id !== 'tay' ? ' · ' + RUN.gear.name : ''), x + 10, y + 33 + RUN.missions.length * 18, 12, '#ffb38a', 'left', 700);
   txt('Điểm Lố: ' + RUN.score + '  ·  hạng ' + rankOf(RUN.score), x + 10, y + 14, 14, '#ffc93c', 'left');
   RUN.missions.forEach((m, i) => { const ok = RUN.done[m.id]; txt((ok ? '✓ ' : '○ ') + m.t, x + 10, y + 33 + i * 18, 12, ok ? '#7dffa8' : '#fff', 'left', 600); });
   if (RUN.toast) { const q = RUN.toast; q.t += dt; if (q.t > 2.6) RUN.toast = null; else { const k = Math.min(1, q.t / 0.2, (2.6 - q.t) / 0.3); ctx.globalAlpha = k; ctx.font = '800 16px ' + FONT; const w = ctx.measureText(q.s).width + 40; ctx.fillStyle = '#1f7a45'; rr(480 - w / 2, 108 - (1 - k) * 20, w, 34, 17); ctx.fill(); txt('✓ ' + q.s, 480, 125 - (1 - k) * 20, 16, '#fff'); ctx.globalAlpha = 1; } }
   for (let i = RUN.pop.length - 1; i >= 0; i--) { const p = RUN.pop[i]; p.t += dt; if (p.t > 1.4) { RUN.pop.splice(i, 1); continue; } ctx.globalAlpha = 1 - p.t / 1.4; txt(p.s, x + 180, y + 14 - p.t * 30 - i * 15, 15, '#ffc93c', 'left'); ctx.globalAlpha = 1; }
+  drawCombo(dt);
 }
 // mảnh vỡ 3D và vết nứt sàn
 const DEB = [], CRACKS = [];
 function debris(p, n, cols, sp) { sp = sp || 5; for (let i = 0; i < n; i++) DEB.push({ p: p.slice(), v: [rnd(-1, 1) * sp, rnd(0.4, 1.2) * sp, rnd(-1, 1) * sp], r: rnd(0, 6), vr: rnd(-12, 12), s: rnd(0.06, 0.18), c: pick(cols), t: 0 }); if (DEB.length > 160) DEB.splice(0, DEB.length - 160); }
 function crack(p, r) { CRACKS.push({ p: p.slice(), r: r || 1, a: rnd(0, 6) }); }
 function drawDebris(dt) {
+  drawSplats(dt);
   for (let i = DEB.length - 1; i >= 0; i--) {
     const d = DEB[i]; d.t += dt; if (d.t > 3) { DEB.splice(i, 1); continue; }
     d.v[1] -= 16 * dt; for (let k = 0; k < 3; k++) d.p[k] += d.v[k] * dt; d.r += d.vr * dt;
@@ -1487,7 +1523,7 @@ function drawDebris(dt) {
   }
   for (const c of CRACKS) { const M = X(m4.T(c.p[0], c.p[1] > 1 ? c.p[1] : 0.012, c.p[2]), m4.Ry(c.a)); cyl(M, 0, 0, 0, c.r * 1.3, 0.01, c.r * 1.3, '#3d3833', { ns: 1 }); for (let k = 0; k < 7; k++) box(X(M, m4.Ry(k * 0.9)), 0, 0.006, c.r * 0.9, 0.06, 0.01, c.r * 1.2, '#2a2622', { ns: 1 }); }
 }
-function resetFX() { if (typeof PH !== 'undefined') PH.length = 0; BARKS.length = 0; FX3D.length = 0; DEB.length = 0; CRACKS.length = 0; IMPACT = 0; HITSTOP = 0; SPEEDL = 0; }
+function resetFX() { clearSplats(); if (typeof PH !== 'undefined') PH.length = 0; BARKS.length = 0; FX3D.length = 0; DEB.length = 0; CRACKS.length = 0; IMPACT = 0; HITSTOP = 0; SPEEDL = 0; }
 function crackOnce(b) { if (!b.cracked) { b.cracked = 1; if (!CRACKS.some(c => Math.hypot(c.p[0] - b.p[0], c.p[2] - b.p[2]) < 0.5)) crack(b.p, 1); } }
 // ===== 67-phys.js: đồ vật bay tung tóe =====
 const PH = [];
@@ -1500,25 +1536,27 @@ const PHK = {
 function phAdd(kind, p, o) { const b = Object.assign({ kind, p: p.slice(), v: [0, 0, 0], r: [rnd(0, 6.28), 0, 0], w: [0, 0, 0], rest: true, t: 0, rt: 0, col: null, y0: p[1] }, PHK[kind] || { h: 0.3, rad: 0.4 }, o || {}); PH.push(b); if (PH.length > 260) { const i = PH.findIndex(x => x.rest && !x.keep); PH.splice(i < 0 ? 0 : i, 1); } return b; }
 function phHit(b, dir, pw, up) {
   const l = Math.hypot(dir[0], dir[2]) || 1;
-  b.v = [dir[0] / l * pw + rnd(-1, 1) * pw * 0.25, (up == null ? 4 + pw * 0.45 : up) * rnd(0.8, 1.2), dir[2] / l * pw + rnd(-1, 1) * pw * 0.25];
+  const upK = PH_CHAIN ? 1 : GEARV('up', 1); if (!PH_CHAIN) pw *= forceK();
+  b.v = [dir[0] / l * pw + rnd(-1, 1) * pw * 0.25, (up == null ? 4 + pw * 0.45 : up) * upK * rnd(0.8, 1.2), dir[2] / l * pw + rnd(-1, 1) * pw * 0.25];
   b.w = [rnd(-1, 1) * 9, rnd(-1, 1) * 14, rnd(-1, 1) * 14]; b.rest = false; b.hit = (b.hit || 0) + 1; b.rt = 0;
   if (b.onHit) b.onHit(b);
   if (typeof mpPropHit === 'function') mpPropHit(b);
   if (b.grp) for (const o of PH) if (o !== b && o.grp === b.grp && o.rest) { o.rest = false; o.v = [rnd(-2, 2) + b.v[0] * 0.3, rnd(1, 3), rnd(-2, 2) + b.v[2] * 0.3]; o.w = [rnd(-4, 4), rnd(-4, 4), rnd(-4, 4)]; o.grp = null; }
   b.grp = null;
+  rageHit(b, pw);
 }
 // gv: vận tốc mặt đất theo trục z (đường cuộn về phía camera), 0 trong văn phòng
 function phUpdate(dt, gv, zmax) {
-  gv = gv || 0;
+  gv = gv || 0; SPLV = gv; const gk = gravK(), bk = bounceK();
   for (let i = PH.length - 1; i >= 0; i--) {
     const b = PH[i]; b.t += dt; if (b.held) continue; if (b.thrown) b.thrown = Math.max(0, b.thrown - dt);
     if (b.walk && b.rest) { b.p[0] += b.walk[0] * dt; b.p[2] += b.walk[2] * dt; b.r[0] = Math.atan2(b.walk[0], b.walk[2]); }
     if (!b.rest) {
-      b.v[1] -= 18 * dt;
+      b.v[1] -= 18 * gk * dt;
       for (let k = 0; k < 3; k++) b.p[k] += b.v[k] * dt; for (let k = 0; k < 3; k++) b.r[k] += b.w[k] * dt;
       if (b.p[1] <= b.h) {
         b.p[1] = b.h;
-        if (b.v[1] < -2.5) { b.v[1] *= -0.38; b.v[0] *= 0.7; b.v[2] *= 0.7; b.w = b.w.map(x => x * 0.6); if (b.v[1] > 2.5 && b.kind !== 'giay') tone(140 + rnd(0, 120), 0.05, 'triangle', 0.04); }
+        if (b.v[1] < -2.5) { rageLand(b, b.v[1]); b.v[1] *= -bk; b.v[0] *= 0.7; b.v[2] *= 0.7; b.w = b.w.map(x => x * 0.6); if (b.v[1] > 2.5 && b.kind !== 'giay') tone(140 + rnd(0, 120), 0.05, 'triangle', 0.04); }
         else { b.v[1] = 0; const f = Math.exp(-dt * 6); b.v[0] *= f; b.v[2] *= f; b.w = b.w.map(x => x * f);
           if (Math.hypot(b.v[0], b.v[2]) < 0.4) { b.rest = true; b.v = [0, 0, 0]; const q = Math.PI / 2; b.r[1] = Math.round(b.r[1] / q) * q; b.r[2] = Math.round(b.r[2] / q) * q; if (b.kind === 'ban') { b.r[1] = 0; b.r[2] = Math.round(b.r[2] / Math.PI) * Math.PI; } if (b.kind === 'nguoi' || b.kind === 'ga') { b.r[1] = 0; b.r[2] = b.kind === 'nguoi' ? Math.PI / 2 : 0; } if (b.walk && b.kind === 'ga') b.walk = [rnd(-2, 2), 0, rnd(-2, 2)]; } }
       }
@@ -1529,6 +1567,7 @@ function phUpdate(dt, gv, zmax) {
     if (b.ttl && b.rest && b.rt > b.ttl) { if (b.onGone) b.onGone(b); PH.splice(i, 1); continue; }
   }
   // va chạm dây chuyền: vật đang bay tông vật đang đứng yên
+  PH_CHAIN = true;
   for (const a of PH) {
     if (a.rest || a.held || Math.hypot(a.v[0], a.v[2]) < 3) continue;
     for (const b of PH) {
@@ -1537,6 +1576,7 @@ function phUpdate(dt, gv, zmax) {
       if (Math.abs(a.p[1] - b.p[1]) < 1.2 && dx * dx + dz * dz < (a.rad + b.rad) * (a.rad + b.rad)) { phHit(b, [dx + a.v[0] * 0.1, 0, dz + a.v[2] * 0.1], Math.hypot(a.v[0], a.v[2]) * 0.6); a.v[0] *= 0.7; a.v[2] *= 0.7; if (RUN) { RUN.stats.props++; addScore(5); } }
     }
   }
+  PH_CHAIN = false;
 }
 function phM(b) { return X(m4.T(b.p[0], b.p[1] - b.h, b.p[2]), m4.Ry(b.r[0]), m4.T(0, b.h, 0), m4.Rx(b.r[1]), m4.Rz(b.r[2]), m4.T(0, -b.h, 0)); }
 function phDraw() { for (const b of PH) if (!b.held && !occl(b.p[0], b.p[2], b.rad + 0.35, b.p[1] + b.h * 2 + 0.6) && !(b.p[2] > CAMP[2] - 1.0 && Math.abs(b.p[0] - CAMP[0]) < 1.5)) phDrawOne(b); }
@@ -1572,6 +1612,191 @@ function phDrawOne(b) {
 }
 function phNear(p, rad, fn) { for (const b of PH) { if (b.held) continue; const dx = b.p[0] - p[0], dz = b.p[2] - p[2]; if (dx * dx + dz * dz < (rad + b.rad) * (rad + b.rad) && Math.abs(b.p[1] - (p[1] || 0) - b.h) < 1.6) fn(b, dx, dz); } }
 function ragdoll(p, look, dir, pw, o) { const b = phAdd('nguoi', [p[0], 0.8, p[2]], Object.assign({ look, noChain: false }, o || {})); phHit(b, dir, pw, 7 + pw * 0.3); return b; }
+// ===== 68-rage.js: combo, biến cố trong ngày, đồ nghề, vết bẩn, răng bay, lời lẽ =====
+// lời lẽ: bật "lịch sự" thì che các từ tục bằng dấu sao (bong bóng thoại, chú thích, dòng chữ trên màn hình)
+let cussClean = store.get('clean', false);
+const CUSS = /(^|[^\p{L}])(địt mẹ|địt|đéo|lồn|cặc|buồi|đụ|đcm|đm+|vcl|vkl|vl|clgt|cl)(?=$|[^\p{L}])/giu;
+const mouth = s => cussClean ? String(s).replace(CUSS, (m, a, w) => a + w[0] + w.slice(1).replace(/[^\s]/g, '*')) : s;
+// biến cố trong ngày: mỗi ngày thứ Hai bốc ngẫu nhiên một cái
+const MODS = [
+  { id: 'trang', t: 'Trọng Lực Mặt Trăng', x: 'Người và đồ bay cao, rơi chậm như phim chưởng.', grav: 0.42 },
+  { id: 'cuongno', t: 'Thứ Hai Cuồng Nộ', x: 'Máu Điên bắt đầu ở 60. Lực hất mạnh hơn 40%.', md: 60, force: 1.4 },
+  { id: 'gas', t: 'Rò Rỉ Ga Toàn Tòa Nhà', x: 'Đồ bị hất mạnh sẽ phát nổ, hất tung mọi thứ xung quanh.', boom: true },
+  { id: 'banhkem', t: 'Sinh Nhật Sếp', x: 'Ai bị hất bay cũng văng bánh kem. Vết kem được điểm gấp đôi.', cake: true },
+  { id: 'caphe', t: 'Cà Phê Ba Shot', x: 'Combo giữ lâu gấp đôi.', comboT: 2 },
+  { id: 'den', t: 'Thứ Hai Đen Tối', x: 'Điểm Lố nhân 1,5 nhưng phải gánh 4 nhiệm vụ.', score: 1.5, nm: 4 },
+  { id: 'caosu', t: 'Sàn Nhà Cao Su', x: 'Mọi thứ nảy tưng tưng như bóng bay.', bounce: 0.82 },
+  { id: 'thuong', t: 'Thứ Hai Bình Thường', x: 'Không có gì đặc biệt. Đáng sợ nhất là điều đó.' }
+];
+// đồ nghề: mở dần theo thành tích cộng dồn qua mọi lần chơi
+const GEAR = [
+  { id: 'tay', name: 'Tay không', x: 'Chỉ có lòng căm thù.', hint: 'Có sẵn' },
+  { id: 'dep', name: 'Dép tổ ong', x: 'Lực hất mạnh hơn 30%.', hint: 'Hất tung tổng cộng 150 đồ vật', prop: 'dep', force: 1.3, test: () => LIFE().props >= 150 },
+  { id: 'chao', name: 'Chảo gang của mẹ', x: 'Đòn mạnh kêu BOONG, nạn nhân bay cao hơn.', hint: 'Hất bay tổng cộng 25 người', prop: 'chao', up: 1.35, test: () => LIFE().people >= 25 },
+  { id: 'banphim', name: 'Bàn phím cơ', x: 'Combo giữ thêm 1,5 giây.', hint: 'Đạt combo 15', prop: 'keyboard', comboT: 1.5, test: () => LIFE().bestCombo >= 15 },
+  { id: 'binh', name: 'Bình cứu hỏa', x: 'Đòn mạnh phun bọt trắng xóa sàn, mỗi vết bọt có điểm.', hint: 'Bày bẩn tổng cộng 60 vết', prop: 'binhch', foam: true, test: () => LIFE().splats >= 60 },
+  { id: 'gay', name: 'Gậy tự sướng', x: 'Mỗi người bay là +40 điểm "lên sóng", dân mạng bình luận ầm ầm.', hint: 'Làm rụng tổng cộng 30 cái răng', prop: 'selfie', selfie: true, test: () => LIFE().teeth >= 30 },
+  { id: 'nokia', name: 'Cục gạch Nokia', x: 'Rung màn gấp đôi, răng rụng gấp đôi.', hint: 'Chơi 10 ngày thứ Hai', prop: 'nokia', brick: true, test: () => (meta.runs || 0) >= 10 }
+];
+function LIFE() { return meta.life || (meta.life = { props: 0, people: 0, teeth: 0, splats: 0, bestCombo: 0 }); }
+function curGear() { return GEAR.find(g => g.id === meta.gear && (meta.gears || []).includes(g.id)) || GEAR[0]; }
+function unlockGear() { meta.gears = meta.gears || ['tay']; const got = []; for (const g of GEAR) { if (meta.gears.includes(g.id) || !g.test) continue; let ok = false; try { ok = !!g.test(); } catch (e) {} if (ok) { meta.gears.push(g.id); got.push(g); } } return got; }
+function gearHtml() {
+  meta.gears = meta.gears || ['tay'];
+  return '<div class="ward"><p class="sub">Đồ nghề (' + meta.gears.length + '/' + GEAR.length + ') · cầm trên tay, đổi luật chơi</p><div>' + GEAR.map(g => { const on = meta.gears.includes(g.id); return '<button type="button" class="wd gear' + (on ? '' : ' lock') + (curGear().id === g.id ? ' sel' : '') + '" data-g="' + g.id + '"' + (on ? '' : ' disabled') + ' title="' + esc(g.x) + '">' + esc(on ? g.name : 'Khóa: ' + g.hint) + '</button>'; }).join('') + '</div><p class="sub" id="gearx">' + esc(curGear().name + ': ' + curGear().x) + '</p></div>';
+}
+function bindGear() { document.querySelectorAll('.wd[data-g]').forEach(b => b.onclick = () => { if (b.disabled) return; meta.gear = b.dataset.g; store.set('meta', meta); sfx.click(); document.querySelectorAll('.wd[data-g]').forEach(x => x.classList.toggle('sel', x === b)); const g = curGear(), x = $('gearx'); if (x) x.textContent = g.name + ': ' + g.x; }); }
+// thử thách hôm nay: cùng một biến cố và bộ nhiệm vụ cho cả ngày, lưu kỷ lục riêng
+function dayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function dayLabel() { const d = new Date(); return d.getDate() + '/' + (d.getMonth() + 1); }
+function dayMod() { const r = rng(+dayKey().replace(/-/g, '') * 7919); return MODS[Math.floor(r() * MODS.length)]; }
+function dailyBest() { const d = meta.daily; return d && d.day === dayKey() ? d.best : 0; }
+// tham số đang có hiệu lực (đại chiến nhiều người và karaoke giữ luật gốc)
+const rageOn = () => !!(RUN && G && G.kind !== 'arena' && G.kind !== 'kara');
+const MODV = (k, d) => rageOn() && RUN.mod && RUN.mod[k] != null ? RUN.mod[k] : d;
+const GEARV = (k, d) => rageOn() && RUN.gear && RUN.gear[k] != null ? RUN.gear[k] : d;
+const forceK = () => MODV('force', 1) * GEARV('force', 1);
+const gravK = () => MODV('grav', 1);
+const bounceK = () => MODV('bounce', 0.38);
+const comboWin = () => 2.4 * MODV('comboT', 1) + GEARV('comboT', 0);
+const scoreK = () => MODV('score', 1);
+// combo
+const TIERS = [[5, 'Ngứa Tay', '#ffe08a'], [10, 'Nóng Máu', '#ffb84d'], [18, 'Điên Tiết', '#ff7a3d'], [28, 'Cuồng Nộ', '#ff4d3d'], [42, 'Mất Dạy', '#ff3d8b'], [60, 'Phát Rồ', '#d24dff'], [90, 'THẦN ĐẬP PHÁ', '#7df9ff']];
+const comboMult = () => RUN && RUN.combo ? 1 + Math.min(RUN.combo.n, 60) / 20 : 1;
+function comboHit(w) {
+  if (!rageOn() || !RUN.combo) return; const c = RUN.combo;
+  c.n += w || 1; c.t = comboWin(); c.pulse = 1; if (c.n > c.best) c.best = c.n;
+  let ti = -1; for (let i = 0; i < TIERS.length; i++) if (c.n >= TIERS[i][0]) ti = i;
+  if (ti > c.tier) { c.tier = ti; c.shout = { s: TIERS[ti][1], col: TIERS[ti][2], t: 0 }; tone(330 + ti * 90, 0.12, 'square', 0.06); setTimeout(() => tone(495 + ti * 120, 0.18, 'square', 0.06), 80); if (G && G.meHead && T - (c.said || -9) > 1.6) c.said = T, say(G.meHead, pick(BARK_COMBO), 1.8, '#fff', TIERS[ti][2] === '#7df9ff' ? '#1d1a2e' : '#c0262d'); }
+}
+function comboTick(dt) {
+  if (!RUN || !RUN.combo) return; const c = RUN.combo; c.pulse = Math.max(0, (c.pulse || 0) - dt * 4);
+  if (c.n > 0) { c.t -= dt; if (c.t <= 0) { const n = c.n; c.n = 0; c.tier = -1; if (n >= 5) { const bonus = n * 10; RUN.score += bonus; RUN.pop.push({ s: '+' + bonus + ' combo ' + n, t: 0 }); RUN.toast = { s: 'Combo ' + n + ' đòn! ' + pick(COMBO_END), t: 0 }; } } }
+  if (c.shout) { c.shout.t += dt; if (c.shout.t > 1.1) c.shout = null; }
+}
+function drawCombo(dt) {
+  if (!RUN || !RUN.combo) return; const c = RUN.combo;
+  if (c.n >= 2) {
+    const col = c.tier >= 0 ? TIERS[c.tier][2] : '#ffffff', x = X0 + FW - 34, y = Y0 + FH * 0.3, j = c.tier >= 3 ? (c.tier - 2) * 1.6 : 0;
+    ctx.save(); ctx.translate(x + rnd(-j, j), y + rnd(-j, j)); ctx.rotate(-0.06); const sc = 1 + c.pulse * 0.35; ctx.scale(sc, sc);
+    ctx.font = '800 64px ' + FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineWidth = 8; ctx.strokeStyle = '#1d1a2e'; ctx.strokeText('x' + c.n, 0, 0); ctx.fillStyle = col; ctx.fillText('x' + c.n, 0, 0);
+    ctx.font = '800 20px ' + FONT; const nm = c.tier >= 0 ? TIERS[c.tier][1] : 'COMBO'; ctx.lineWidth = 5; ctx.strokeText(nm, 0, 40); ctx.fillStyle = '#fff'; ctx.fillText(nm, 0, 40);
+    ctx.font = '700 14px ' + FONT; const ml = 'điểm x' + comboMult().toFixed(1); ctx.lineWidth = 4; ctx.strokeText(ml, 0, 62); ctx.fillStyle = '#ffc93c'; ctx.fillText(ml, 0, 62);
+    ctx.fillStyle = '#0008'; rr(-150, 74, 150, 8, 4); ctx.fill(); ctx.fillStyle = col; rr(-150, 74, 150 * clamp(c.t / comboWin(), 0, 1), 8, 4); ctx.fill();
+    ctx.restore();
+  }
+  if (c.shout) { const s = c.shout, k = Math.min(1, s.t / 0.12), out = Math.max(0, (s.t - 0.8) / 0.3); ctx.save(); ctx.globalAlpha = 1 - out; ctx.translate(480, 165); ctx.rotate(-0.08); ctx.scale(0.5 + k * 0.7, 0.5 + k * 0.7); outlineTxt(s.s.toUpperCase() + '!', 0, 0, 54, s.col); ctx.restore(); }
+  if (RUN.mod && RUN.t0 != null && T - RUN.t0 < 6 && G && G.kind !== 'kara' && G.kind !== 'arena') {
+    const k = Math.min(1, (T - RUN.t0) / 0.3, (6 - (T - RUN.t0)) / 0.4); ctx.save(); ctx.globalAlpha = k; ctx.font = '800 15px ' + FONT;
+    const w = Math.max(ctx.measureText(RUN.mod.x).width, 260) + 40, y = Y0 + FH - 120; ctx.fillStyle = '#1d1a2ee8'; rr(480 - w / 2, y, w, 62, 16); ctx.fill(); ctx.strokeStyle = '#ffc93c'; ctx.lineWidth = 2; ctx.stroke();
+    txt((RUN.daily ? 'THỬ THÁCH ' + dayLabel() + ' · ' : 'BIẾN CỐ HÔM NAY · ') + RUN.mod.t.toUpperCase(), 480, y + 20, 16, '#ffc93c'); txt(RUN.mod.x, 480, y + 43, 14, '#fff', 'center', 600); ctx.restore();
+  }
+  if (RUN.live && RUN.live.length) { // bình luận livestream khi cầm gậy tự sướng
+    const x = X0 + 14, y0 = Y0 + FH - 40; for (let i = RUN.live.length - 1; i >= 0; i--) { const l = RUN.live[i]; l.t += dt; if (l.t > 5) { RUN.live.splice(i, 1); continue; } }
+    RUN.live.slice(-4).forEach((l, i, a) => { const y = y0 - (a.length - 1 - i) * 24; ctx.globalAlpha = Math.min(1, (5 - l.t) / 0.5, l.t / 0.15); ctx.font = '700 13px ' + FONT; const s = mouth(l.s), w = ctx.measureText(s).width + 20; ctx.fillStyle = '#000a'; rr(x, y - 11, w, 22, 11); ctx.fill(); txt(s, x + 10, y, 13, '#fff', 'left', 700); ctx.globalAlpha = 1; });
+  }
+}
+// vết bẩn trên sàn, răng rơi, bom ga, vết dính trên màn hình
+const SPL = [], TEETH = [], BOOMQ = [], SCR = []; let SPLV = 0, PH_CHAIN = false;
+const SPK = { coffee: ['#4a2a14', '#6b3d1e'], ink: ['#1d2f7a', '#2b46b8'], cake: ['#fff4e6', '#ffc2d6', '#ff8fb0'], foam: ['#ffffff', '#e6f3ff'], juice: ['#ff8a1a', '#ffc21a'], dirt: ['#5a3d22', '#7a5533'], water: ['#8fcfff', '#c8e8ff'], milk: ['#c9a27e', '#e3c8a4'], soot: ['#26221f', '#3d3632'], trash: ['#6b7a3a', '#8a7a4a'], tooth: ['#fffdf2'] };
+const SPLAT_OF = { coc: 'coffee', binh: 'water', thung: 'juice', dua: 'juice', cay: 'dirt', rac: 'trash', dan: 'milk', hop: 'ink', giay: 'ink' };
+function splat(p, kind, r, quiet) {
+  const max = LOWEND ? 40 : 90; if (SPL.length >= max) SPL.shift();
+  const cs = SPK[kind] || SPK.coffee, s = { p: [p[0], 0, p[2]], r: (r || 1) * rnd(0.32, 0.62), c: cs, a: rnd(0, 6.28), kind, t: 0, drops: [] };
+  if (kind !== 'tooth') for (let i = 0, n = LOWEND ? ri(1, 3) : ri(3, 6); i < n; i++) { const a = rnd(0, 6.28), d = s.r * rnd(1.0, 2.2); s.drops.push([Math.cos(a) * d, Math.sin(a) * d, s.r * rnd(0.12, 0.38), pick(cs)]); }
+  SPL.push(s);
+  if (RUN && kind !== 'tooth' && rageOn()) { RUN.stats.splats = (RUN.stats.splats || 0) + 1; if (!quiet) addScore(kind === 'cake' && MODV('cake', false) ? 16 : kind === 'foam' ? 6 : 8); }
+  return s;
+}
+function teeth(p, n, dir) {
+  for (let i = 0; i < n; i++) TEETH.push({ p: [p[0], p[1] + 0.3, p[2]], v: [(dir ? dir[0] * 3 : 0) + rnd(-2.5, 2.5), rnd(4, 7.5), (dir ? dir[2] * 3 : 0) + rnd(-2.5, 2.5)], r: rnd(0, 6), vr: rnd(-18, 18) });
+  if (RUN) { RUN.stats.teeth = (RUN.stats.teeth || 0) + n; addScore(15 * n, n > 1 ? n + ' cái răng' : 'cái răng'); }
+}
+function screenSplat(kind) {
+  if (SCR.length > 5) SCR.shift(); const cs = SPK[kind] || SPK.coffee;
+  const s = { x: rnd(X0 + FW * 0.32, X0 + FW * 0.72), y: rnd(Y0 + FH * 0.3, Y0 + FH * 0.62), r: rnd(40, 80), c: cs, t: 0, life: 2.4, blobs: [], drips: [] };
+  for (let i = 0; i < 7; i++) { const a = rnd(0, 6.28), d = s.r * rnd(0.4, 1.1); s.blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.8, s.r * rnd(0.2, 0.45)]); }
+  for (let i = 0; i < 4; i++) s.drips.push([rnd(-0.7, 0.7) * s.r, s.r * rnd(0.12, 0.22), rnd(40, 120)]);
+  SCR.push(s);
+}
+function stepScreenSplats(dt) {
+  for (let i = SCR.length - 1; i >= 0; i--) {
+    const s = SCR[i]; s.t += dt; if (s.t > s.life) { SCR.splice(i, 1); continue; }
+    const k = Math.min(1, s.t / 0.08), a = Math.min(0.92, (s.life - s.t) / 0.7);
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(s.x, s.y); ctx.scale(0.4 + k * 0.6, 0.4 + k * 0.6); ctx.fillStyle = s.c[0];
+    ctx.beginPath(); ctx.arc(0, 0, s.r, 0, 6.28); for (const b of s.blobs) { ctx.moveTo(b[0] + b[2], b[1]); ctx.arc(b[0], b[1], b[2], 0, 6.28); } ctx.fill();
+    for (const d of s.drips) { const len = Math.min(d[2] * s.t * 1.4, d[2] * 2.2); ctx.fillRect(d[0] - d[1] / 2, 0, d[1], s.r * 0.6 + len); ctx.beginPath(); ctx.arc(d[0], s.r * 0.6 + len, d[1] * 0.7, 0, 6.28); ctx.fill(); }
+    ctx.fillStyle = s.c[1] || '#fff'; ctx.globalAlpha = a * 0.7; ctx.beginPath(); ctx.arc(-s.r * 0.3, -s.r * 0.3, s.r * 0.35, 0, 6.28); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-s.r * 0.42, -s.r * 0.42, s.r * 0.1, 0, 6.28); ctx.fill();
+    ctx.restore();
+  }
+}
+function drawSplats(dt) {
+  // răng đang bay
+  for (let i = TEETH.length - 1; i >= 0; i--) {
+    const q = TEETH[i]; q.v[1] -= 16 * gravK() * dt; for (let k = 0; k < 3; k++) q.p[k] += q.v[k] * dt; q.p[2] += SPLV * dt; q.r += q.vr * dt;
+    if (q.p[1] <= 0.05) { TEETH.splice(i, 1); const s = splat(q.p, 'tooth', 1); s.a = q.r; tone(1800 + rnd(0, 600), 0.03, 'triangle', 0.03); continue; }
+    const M = X(m4.T(q.p[0], q.p[1], q.p[2]), m4.Ry(q.r), m4.Rx(q.r * 0.7)); box(M, 0, 0, 0, 0.1, 0.13, 0.08, '#fffdf2', { s: 1 }); box(M, 0, -0.08, 0, 0.04, 0.06, 0.04, '#fff3d6');
+  }
+  // bom ga hẹn giờ
+  for (let i = BOOMQ.length - 1; i >= 0; i--) { const q = BOOMQ[i]; q.t -= dt; if (q.t > 0) continue; BOOMQ.splice(i, 1); boomAt(q.b); }
+  // vết trên sàn
+  for (let i = SPL.length - 1; i >= 0; i--) {
+    const s = SPL[i]; s.t += dt; s.p[2] += SPLV * dt; if (s.p[2] > 16) { SPL.splice(i, 1); continue; }
+    if (occl(s.p[0], s.p[2], s.r * 2, 0.1)) continue;
+    const g = s.t < 0.14 ? s.t / 0.14 * 1.15 : 1.15 - Math.min(0.15, (s.t - 0.14) * 1.5), y = 0.012 + (i % 16) * 0.0007, M = X(m4.T(s.p[0], y, s.p[2]), m4.Ry(s.a));
+    if (s.kind === 'tooth') { box(X(M, m4.Rz(1.4)), 0, 0.04, 0, 0.1, 0.13, 0.08, '#fffdf2', { s: 1 }); continue; }
+    cyl(M, 0, 0, 0, s.r * 2 * g, 0.006, s.r * 1.6 * g, s.c[0], { ns: 1, nol: 1 });
+    cyl(M, -s.r * 0.25 * g, 0.002, -s.r * 0.15 * g, s.r * 1.05 * g, 0.006, s.r * 0.8 * g, s.c[1] || s.c[0], { ns: 1, nol: 1 });
+    for (const d of s.drops) cyl(M, d[0] * g, 0.001, d[1] * g, d[2] * 2 * g, 0.006, d[2] * 2 * g, d[3], { ns: 1, nol: 1 });
+    if (s.kind === 'cake' && !LOWEND) ball(M, s.r * 0.2, 0.05, 0.1, 0.12, 0.12, 0.12, '#e3262f');
+  }
+}
+function boomAt(b) {
+  const p = [b.p[0], Math.max(0.5, b.p[1]), b.p[2]];
+  debris(p, LOWEND ? 8 : 16, ['#ff4d3d', '#ffc93c', '#3a3a3a', '#ff8a1a'], 7);
+  hitFX(p, pick(['BÙM!', 'ĐOÀNG!', 'UỲNH!', 'BÙMMM!']), 0.85, '#ff8a1a'); splat(p, 'soot', 1.6, true);
+  phNear(p, 2.4, (o, dx, dz) => { if (o !== b && !o.held) phHit(o, [dx || rnd(-1, 1), 0, dz || rnd(-1, 1)], 10, 8); });
+}
+// gọi từ phHit: mọi vật vừa bị hất
+function rageHit(b, pw) {
+  if (!rageOn()) return;
+  comboHit(1);
+  if (b.kind === 'nguoi') {
+    if (pw >= 7) teeth([b.p[0], b.p[1] + 0.9, b.p[2]], ri(1, GEARV('brick', false) ? 4 : 2), norm([b.v[0], 0, b.v[2]]));
+    if (Math.random() < 0.6) say(() => [b.p[0], b.p[1] + 1.1, b.p[2]], pick(BARK_PAIN), 1.7, '#fff', '#b3261e');
+    if (MODV('cake', false)) { splat(b.p, 'cake', 1.3); if (Math.random() < 0.3) screenSplat('cake'); }
+    if (GEARV('selfie', false)) { addScore(40, 'lên sóng'); RUN.live = RUN.live || []; RUN.live.push({ s: pick(LIVE_CMT), t: 0 }); }
+  }
+  if (MODV('boom', false) && pw >= 6 && !b.boomed && b.kind !== 'nguoi' && b.kind !== 'ga' && BOOMQ.length < 6) { b.boomed = 1; BOOMQ.push({ b, t: rnd(0.12, 0.3) }); }
+  if (GEARV('foam', false) && pw >= 8 && !PH_CHAIN) splat(b.p, 'foam', 1.1);
+}
+// gọi từ phUpdate khi vật rơi xuống đất mạnh
+function rageLand(b, vy) {
+  if (vy > -5) return;
+  const k = SPLAT_OF[b.kind];
+  if (k && !b.splatted) { b.splatted = 1; splat(b.p, k, b.kind === 'coc' ? 0.9 : 1.2); }
+  if (b.kind === 'nguoi' || b.kind === 'ban' || b.kind === 'xe') { debris([b.p[0], 0.15, b.p[2]], LOWEND ? 4 : 9, ['#d8d0c0', '#b8b0a0', '#efe8da'], 3); if (b.kind === 'nguoi' && vy < -9 && !b.crackd) { b.crackd = 1; crack(b.p, 0.8); } }
+}
+// gọi từ hitFX: mọi cú va chạm có chữ tượng thanh
+function rageImpact(p3, power) {
+  if (!rageOn()) return;
+  comboHit(power >= 0.8 ? 2 : 1);
+  if (GEARV('brick', false)) shake = Math.max(shake, 0.4 + power);
+  if (GEARV('foam', false) && power >= 0.5) { splat(p3, 'foam', 1.3); for (let i = 0; i < 2; i++) splat([p3[0] + rnd(-1.2, 1.2), 0, p3[2] + rnd(-1.2, 1.2)], 'foam', 0.7, true); }
+  if (GEARV('up', 0) && power >= 0.5) { tone(880, 0.45, 'triangle', 0.08, -40); tone(1320, 0.35, 'sine', 0.05); HITSTOP = Math.max(HITSTOP, 0.12); }
+  if (power >= 0.85 && Math.random() < (MODV('cake', false) ? 0.5 : 0.22)) screenSplat(MODV('cake', false) ? 'cake' : pick(['coffee', 'milk', 'juice']));
+  if (power >= 0.6 && Math.random() < 0.5) splat([p3[0] + rnd(-0.5, 0.5), 0, p3[2] + rnd(-0.5, 0.5)], pick(['coffee', 'ink', 'milk']), 0.8);
+}
+function rageWord(s, power) { if (GEARV('up', 0) && power >= 0.5 && Math.random() < 0.6) return 'BOONG!'; return s; }
+function rageLevel() { if (!G || !S) return 0; const md = Math.max(0, (S.md || 0) - 55) / 45 * 0.45, c = RUN && RUN.combo && RUN.combo.tier >= 0 ? (RUN.combo.tier + 1) / TIERS.length * 0.6 : 0; return clamp(md + c, 0, 0.85); }
+function clearSplats() { SPL.length = 0; TEETH.length = 0; BOOMQ.length = 0; SCR.length = 0; }
+// cộng dồn thành tích sau mỗi ngày
+function bankLife() {
+  if (!RUN || RUN.banked) return []; RUN.banked = 1; const L = LIFE(), st = RUN.stats;
+  L.props += st.props || 0; L.people += st.people || 0; L.teeth += st.teeth || 0; L.splats += st.splats || 0; L.bestCombo = Math.max(L.bestCombo, RUN.combo ? RUN.combo.best : 0);
+  if (RUN.daily) { const d = meta.daily && meta.daily.day === dayKey() ? meta.daily : { day: dayKey(), best: 0 }; d.best = Math.max(d.best, RUN.score); meta.daily = d; }
+  return unlockGear();
+}
 // ===== 70-game.js: khung chơi liền mạch =====
 let G = null;
 let scene = { type: 'title' };
@@ -1579,6 +1804,7 @@ let T = 0, DTF = 1 / 60;
 const capEl = $('cap'), stageEl = $('stagecard'), fadeEl = $('fade');
 const k60 = (dt, rate) => 1 - Math.exp(-dt * rate);
 function caption(title, text, deltas, extra) {
+  title = mouth(title); text = mouth(text);
   capEl.innerHTML = '<b>' + esc(title) + '</b>' + (extra ? ' <i>' + esc(extra) + '</i>' : '') + '<span>' + esc(text) + '</span>' + (deltas && deltas.length ? deltaHtml(deltas) : '');
   capEl.classList.remove('on'); void capEl.offsetWidth; capEl.classList.add('on');
   clearTimeout(caption.tm); caption.tm = setTimeout(() => capEl.classList.remove('on'), 6500);
@@ -1591,7 +1817,7 @@ const upK = () => keys.ArrowUp || keys.KeyW || ctrlHold.up;
 const downK = () => keys.ArrowDown || keys.KeyS || ctrlHold.down;
 const ARROWS = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'], AGLYPH = { ArrowLeft: '←', ArrowUp: '↑', ArrowRight: '→', ArrowDown: '↓' };
 const NORMKEY = { KeyA: 'ArrowLeft', KeyW: 'ArrowUp', KeyD: 'ArrowRight', KeyS: 'ArrowDown' };
-function bubble(x, y, s, col, bg) { ctx.font = '800 18px ' + FONT; const w = ctx.measureText(s).width + 26; ctx.fillStyle = bg || '#fff'; rr(x - w / 2, y - 20, w, 36, 16); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 8, y + 15); ctx.lineTo(x, y + 28); ctx.lineTo(x + 8, y + 15); ctx.fill(); txt(s, x, y - 2, 18, col || '#1d1a2e'); }
+function bubble(x, y, s, col, bg) { s = mouth(s); ctx.font = '800 18px ' + FONT; const w = ctx.measureText(s).width + 26; ctx.fillStyle = bg || '#fff'; rr(x - w / 2, y - 20, w, 36, 16); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 8, y + 15); ctx.lineTo(x, y + 28); ctx.lineTo(x + 8, y + 15); ctx.fill(); txt(s, x, y - 2, 18, col || '#1d1a2e'); }
 function bubbleAt(p3, s, col, bg) { const p = project(p3); if (p.front) bubble(clamp(p.x, 120, W - 120), clamp(p.y, 60, H - 40), s, col, bg); }
 
 // ---- khoảnh khắc lựa chọn: thoại và lựa chọn nổi trên đầu nhân vật ----
@@ -1675,12 +1901,13 @@ function drawMoment(mo) {
   ctx.fillStyle = '#ffffffcc'; ctx.beginPath(); const by = y + n * (bh + gap) - 2; if (by < m.y - 6) { ctx.moveTo(m.x - 7, by); ctx.lineTo(m.x + 7, by); ctx.lineTo(m.x, Math.min(m.y - 4, by + 16)); ctx.fill(); }
 }
 function wrapText(s, x, y, maxW, size, col) {
+  s = mouth(s);
   ctx.font = '600 ' + size + 'px ' + FONT; const words = s.split(' '); let line = '', lines = [];
   for (const w of words) { const tl = line ? line + ' ' + w : w; if (ctx.measureText(tl).width > maxW && line) { lines.push(line); line = w; } else line = tl; }
   lines.push(line); lines = lines.slice(0, 2);
   lines.forEach((l, i) => txt(l, x, y + (i - (lines.length - 1) / 2) * (size + 3), size, col, 'center', 600));
 }
-function fitTxt(s, x, y, maxW, size, col) { ctx.font = '700 ' + size + 'px ' + FONT; let sz = size; while (ctx.measureText(s).width > maxW && sz > 11) { sz--; ctx.font = '700 ' + sz + 'px ' + FONT; } txt(s, x, y, sz, col, 'left', 700); }
+function fitTxt(s, x, y, maxW, size, col) { s = mouth(s); ctx.font = '700 ' + size + 'px ' + FONT; let sz = size; while (ctx.measureText(s).width > maxW && sz > 11) { sz--; ctx.font = '700 ' + sz + 'px ' + FONT; } txt(s, x, y, sz, col, 'left', 700); }
 
 // ===== các kiểu tương tác =====
 function drawPrim(pr) { if (pr.c.type === 'aim' || pr.c.type === 'pick') return pr.draw(); ctx.save(); ctx.translate(0, 200); pr.draw(); ctx.restore(); }
@@ -1926,7 +2153,7 @@ const ease = q => q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
 function bHead(a) { const m = a.data.bm; return m ? [m[12] + m[4] * 1.9, m[13] + m[5] * 1.9, m[14] + m[6] * 1.9] : [a.tp()[0], 1.95, a.tp()[2]]; }
 function finSetup(a) { const P = a.st.p.slice(), d = oDir(a), h = Math.atan2(d[0], d[2]); a.data.P = P; a.data.d = d; a.data.s = -d[0] >= 0 ? [d[2], -d[0]] : [-d[2], d[0]]; a.data.h = h; a.data.B0 = a.tp().slice(); a.data.crowd = { look: P, cheer: 0 }; a.data.bpose = { face: 'shock' }; a.data.bm = X(m4.T(...a.data.B0), m4.Ry(h + Math.PI)); }
 function sideCam(a, dist, y, ty) { if (!a.data.P) finSetup(a); const P = a.data.P, d = a.data.d, s = a.data.s, m = [P[0] + d[0] * 0.6, 0, P[2] + d[2] * 0.6]; return { e: [m[0] + s[0] * dist + d[0] * 0.8, y, m[2] + s[1] * dist + d[2] * 0.8], t: [m[0], ty || 1.3, m[2]], f: 48 }; }
-function crowdBark(a) { const d = pick(DESKS); say([d.x, 2.2, d.z + 0.8], pick(['Quay lại đi!', 'Ối giời ơi!', 'Lên TikTok ngay!', 'Tôi không thấy gì nhé...', 'Đỉnh quá anh ơi!', 'Có ai gọi bảo vệ chưa?', 'Cho xin slow-mo!']), 2, '#1d1a2e', '#fff6c9'); }
+function crowdBark(a) { const d = pick(DESKS); say([d.x, 2.2, d.z + 0.8], pick(['Quay lại đi!', 'Ối giời ơi!', 'Lên TikTok ngay!', 'Tôi không thấy gì nhé...', 'Đỉnh quá anh ơi!', 'Có ai gọi bảo vệ chưa?', 'Cho xin slow-mo!', 'Đm, bay xa vãi!', 'Đánh nữa đi anh!', 'Sếp đáng đời!', 'Ai trả tiền sửa đây?', 'Vãi lồn thật sự!', 'Quả này nghỉ việc chắc rồi!', 'Tôi quay hết rồi nhé!', 'Cho nó chừa!']), 2, '#1d1a2e', '#fff6c9'); }
 const FIN_END = [{ id: 'end', d: 2.6, cut: 1, cam: a => { const P = a.st.p; return { e: [P[0] + 3.5, 2.6, P[2] + 5.5], t: [P[0] - 0.5, 1.2, P[2] - 1], f: 52 }; }, enter: a => { a.data.crowd = { look: a.st.p, cheer: 1 }; a.pose = { me: { face: 'smile', armR: [-2.9, 0.3] } }; sfx.good(); crowdBark(a); setTimeout(() => crowdBark(a), 700); } }];
 EVENTS.scold.ch.forEach(c => { if (c.c === 'red') c.label = 'Xử đẹp sếp (chọn đòn)'; });
 SCRIPTS['scold.red'] = a => [
@@ -3002,7 +3229,7 @@ function roomMove(o, ww, blk) {
 }
 function roomCam(o, ox, oy, oz) { return { e: [o.p[0] + ox, oy, o.p[2] + oz], t: [o.p[0] * 0.9, 0.9, o.p[2] - 0.3], f: 50, k: 0.12 }; }
 function walker(w, tgt, sp, dt) { const dx = tgt[0] - w.p[0], dz = tgt[2] - w.p[2], d = Math.hypot(dx, dz); if (d < 0.1) { w.walking = false; return true; } const s = Math.min(d, sp * dt); w.p[0] += dx / d * s; w.p[2] += dz / d * s; w.h = Math.atan2(dx, dz); w.walking = true; return false; }
-function nextStage(fn, clock, card) { fadeThen(() => { if (scene.type === 'end') return; tip(null); PH.length = 0; CRACKS.length = 0; DEB.length = 0; BARKS.length = 0; if (clock) S.clock = Math.max(S.clock, clock); G = fn(); scene = { type: 'play' }; G.start(); }); }
+function nextStage(fn, clock, card) { fadeThen(() => { if (scene.type === 'end') return; tip(null); PH.length = 0; CRACKS.length = 0; DEB.length = 0; clearSplats(); BARKS.length = 0; if (clock) S.clock = Math.max(S.clock, clock); G = fn(); scene = { type: 'play' }; G.start(); }); }
 function stageBase(o) {
   o.meHead = () => [o.p[0], o.sit ? 1.6 : 2.25, o.p[2]];
   o.space = () => { if (o.moment || o.sit || o.dcd > 0) return; if (o.act && !(o.act.steps[o.act.i] || {}).move) return; o.dash = 0.3; o.dcd = 0.6; sfx.whoosh(); if (o.onSpace) o.onSpace(); };
@@ -3010,7 +3237,7 @@ function stageBase(o) {
   return o;
 }
 function drawPeopleList(list) { for (const q of list) { if (q.gone) continue; if (q.ko) continue; if (occl(q.p[0], q.p[2], 0.55, 2.3)) continue; const extra = q.opt || {}; person3(X(m4.T(q.p[0], q.sit ? 0.06 : 0, q.p[2]), m4.Ry(q.h)), q.look, Object.assign({ t: T + (q.seed || 0), walk: q.walking, sit: q.sit, face: q.face || 'neutral' }, extra)); } }
-function knockPeople(o, list, why) { if (!(o.dash > 0)) return; for (const q of list) { if (q.ko || q.gone || q.noKO) continue; if (Math.hypot(q.p[0] - o.p[0], q.p[2] - o.p[2]) < 1.0) { q.ko = 1; ragdoll(q.p, q.look, [Math.sin(o.h), 0, Math.cos(o.h)], 9, { ttl: 2.6, onGone: () => { q.ko = 0; q.p = q.home ? q.home.slice() : q.p; } }); if (RUN) RUN.stats.people++; addScore(50, why || 'hất bay'); hitFX([q.p[0], 1.6, q.p[2]], pick(['BỐP!', 'HUỴCH!', 'BỊCH!']), 0.55); } } }
+function knockPeople(o, list, why) { if (!(o.dash > 0)) return; for (const q of list) { if (q.ko || q.gone || q.noKO) continue; if (Math.hypot(q.p[0] - o.p[0], q.p[2] - o.p[2]) < 1.0) { q.ko = 1; ragdoll(q.p, q.look, [Math.sin(o.h), 0, Math.cos(o.h)], 9, { ttl: 2.6, onGone: () => { q.ko = 0; q.p = q.home ? q.home.slice() : q.p; } }); if (RUN) RUN.stats.people++; addScore(50, why || 'hất bay'); hitFX([q.p[0], 1.6, q.p[2]], pick(ONO), 0.55); } } }
 
 // ======================= GIỜ CƠM TRƯA =======================
 EVENTS.suon = { id: 'suon', stage: 2, title: 'Miếng Sườn Cuối Cùng', text: 'Khay sườn chỉ còn đúng một miếng. Chị Hằng kế toán đứng ngay cạnh, đũa đã giơ lên.', ch: [
@@ -3535,14 +3762,14 @@ const OUTFITS = [
   { id: 'vest', name: 'Vest đen trùm cuối', look: { shirt: '#1d1d24', tie: '#c22', pants: '#111111', logoBg: '#c9a227', logoFg: '#111' }, hint: 'Đấm sếp thủng trần', test: () => RUN.stats.ceil },
   { id: 'mua', name: 'Áo mưa tiện lợi', look: { shirt: '#7fd6ff', tie: null, pants: '#7fd6ff', logoBg: '#2e66c9' }, hint: 'Vật ngửa chú công an', test: () => S.flags.csgtSlam },
   { id: 'ship', name: 'Áo shipper xanh lá', look: { shirt: '#1fa463', tie: null, pants: '#222222', logoBg: '#ffffff', logoFg: '#1fa463' }, hint: 'Làm cả thang máy ngất xỉu', test: () => RUN.stats.fart },
-  { id: 'sieunhan', name: 'Siêu nhân văn phòng', look: { shirt: '#2e66c9', tie: null, pants: '#c22222', cape: '#e8202f', logoBg: '#ffc93c', logoFg: '#c22222' }, hint: 'Đạt hạng S', test: () => RUN.score >= 1800 },
+  { id: 'sieunhan', name: 'Siêu nhân văn phòng', look: { shirt: '#2e66c9', tie: null, pants: '#c22222', cape: '#e8202f', logoBg: '#ffc93c', logoFg: '#c22222' }, hint: 'Đạt hạng S', test: () => rankOf(RUN.score)[0] === 'S' },
   { id: 'vang', name: 'Bộ đồ dát vàng', look: { shirt: '#ffd24a', tie: '#ffffff', pants: '#c9a227', cape: '#ffd24a', logoBg: '#ffffff', logoFg: '#c9a227' }, hint: 'Mở 5 trang phục khác', test: () => (meta.outfits || []).length >= 6 }
 ];
 function applyOutfit() { const o = OUTFITS.find(x => x.id === meta.outfit) || OUTFITS[0]; Object.assign(LOOKS.me, { shirt: '#ffffff', tie: '#3a6fd8', pants: '#33395a', cape: null, dots: null, backLogo: true, logoBg: '#1d1a2e', logoFg: '#ffc93c' }, o.look); }
 function unlockOutfits() { meta.outfits = meta.outfits || ['congso']; const got = []; for (const o of OUTFITS) { if (meta.outfits.includes(o.id) || !o.test) continue; let ok = false; try { ok = !!o.test(); } catch (e) {} if (ok) { meta.outfits.push(o.id); got.push(o); } } return got; }
 function wardrobeHtml() { meta.outfits = meta.outfits || ['congso']; return '<div class="ward"><p class="sub">Tủ đồ (' + meta.outfits.length + '/' + OUTFITS.length + ') · lưng áo in logo công ty Bão Corp</p><div>' + OUTFITS.map(o => { const on = meta.outfits.includes(o.id); return '<button type="button" class="wd' + (on ? '' : ' lock') + ((meta.outfit || 'congso') === o.id ? ' sel' : '') + '" data-o="' + o.id + '"' + (on ? '' : ' disabled') + '><i style="background:' + o.look.shirt + ';border-color:' + (o.look.cape || o.look.tie || o.look.pants) + '"></i>' + esc(on ? o.name : 'Khóa: ' + o.hint) + '</button>'; }).join('') + '</div></div>'; }
 function bindWardrobe() { document.querySelectorAll('.wd[data-o]').forEach(b => b.onclick = () => { if (b.disabled) return; meta.outfit = b.dataset.o; store.set('meta', meta); applyOutfit(); sfx.click(); document.querySelectorAll('.wd').forEach(x => x.classList.toggle('sel', x === b)); }); }
-function startDay() { applyOutfit(); newDay(); newRun(); resetFX(); hudEl.classList.add('on'); drawHud(); hidePanel(); panel.classList.remove('clear'); G = DriveStage(); scene = { type: 'play' }; G.start(); }
+function startDay(daily) { applyOutfit(); newDay(); newRun(daily); resetFX(); hudEl.classList.add('on'); drawHud(); hidePanel(); panel.classList.remove('clear'); G = DriveStage(); scene = { type: 'play' }; G.start(); }
 function toLift() { fadeThen(() => { if (scene.type === 'end') return; S.clock += 6; G = LiftStage(); G.start(); }); }
 function toOffice() {
   fadeThen(() => {
@@ -3563,9 +3790,9 @@ function finish(id) {
   if (S.flags.suvSeen && !meta.mems.includes('suv')) newMems.push('suv');
   meta.mems.push(...newMems); meta.runs = (meta.runs || 0) + 1;
   checkMissions();
-  const newOut = RUN ? unlockOutfits() : []; store.set('meta', meta);
+  const newOut = RUN ? unlockOutfits() : [], newGear = bankLife(), wasDaily = !!(RUN && RUN.daily); store.set('meta', meta);
   const sc = RUN ? RUN.score : 0, rk = rankOf(sc), best = meta.best || 0, newBest = sc > best; if (newBest) meta.best = sc;
-  const runHtml = RUN ? '<div class="rank"><b class="r' + rk + '">' + rk + '</b><span>Điểm Lố <b>' + sc + '</b>' + (newBest ? ' · kỷ lục mới!' : ' · kỷ lục ' + best) + '</span></div><ul class="miss">' + RUN.missions.map(m => '<li class="' + (RUN.done[m.id] ? 'ok' : '') + '">' + (RUN.done[m.id] ? '✓ ' : '✗ ') + esc(m.t) + '</li>').join('') + '</ul>' : '';
+  const runHtml = RUN ? '<div class="rank"><b class="r' + rk + '">' + rk + '</b><span>Điểm Lố <b>' + sc + '</b>' + (newBest ? ' · kỷ lục mới!' : ' · kỷ lục ' + best) + '</span></div><p class="sub">Combo cao nhất ' + (RUN.combo ? RUN.combo.best : 0) + ' · ' + (RUN.stats.teeth || 0) + ' cái răng rụng · ' + (RUN.stats.splats || 0) + ' vết bẩn · biến cố: ' + esc(RUN.mod ? RUN.mod.t : '') + (RUN.daily ? ' · kỷ lục thử thách ' + dayLabel() + ': ' + dailyBest() : '') + '</p><ul class="miss">' + RUN.missions.map(m => '<li class="' + (RUN.done[m.id] ? 'ok' : '') + '">' + (RUN.done[m.id] ? '✓ ' : '✗ ') + esc(m.t) + '</li>').join('') + '</ul>' : '';
   store.set('meta', meta);
   G = null; scene = { type: 'end', id }; keyHandler = null; clickHandler = null;
   hudEl.classList.remove('on'); setControls([]); tip(null);
@@ -3574,9 +3801,9 @@ function finish(id) {
   showPanel('<p class="sub">' + (fb ? 'Một ngày đi làm' : isNew ? 'Kết cục mới mở khóa' : 'Kết cục') + ' · ' + fmtClock(S.clock) + '</p><h2>' + esc(fb ? 'Sống Sót Qua Buổi Sáng' : en.t) + '</h2><p>' + esc(fb ? 'Bạn sống sót qua đường phố và cuộc gặp với sếp. Buổi chiều vẫn còn đó.' : en.x) + '</p>' +
     (fb ? '<p class="sub">Mỗi lựa chọn có hoạt cảnh riêng: thử đỏ, cam, xám ở từng sự kiện để xem hết.</p>' : '') +
     (newMems.length ? '<p class="sub">Ký Ức giữ lại cho lần sau: ' + newMems.map(m => esc(MEMS[m])).join('; ') + '</p>' : '') +
-    runHtml + (newOut.length ? '<p class="sub" style="color:#ffc93c">Mở khóa trang phục: ' + newOut.map(o => esc(o.name)).join(', ') + '</p>' : '') + wardrobeHtml() + albumHtml() + '<div><button class="btn" id="again" type="button">Tỉnh dậy. Hôm nay là thứ Hai.</button><button class="btn ghost" id="kara" type="button">Tối thứ Sáu đi hát</button><button class="btn ghost" id="home" type="button">Màn hình chính</button></div>');
+    runHtml + (newOut.length ? '<p class="sub" style="color:#ffc93c">Mở khóa trang phục: ' + newOut.map(o => esc(o.name)).join(', ') + '</p>' : '') + (newGear.length ? '<p class="sub" style="color:#ff8a5c">Mở khóa đồ nghề: ' + newGear.map(g => esc(g.name)).join(', ') + '</p>' : '') + wardrobeHtml() + gearHtml() + albumHtml() + '<div><button class="btn" id="again" type="button">' + (wasDaily ? 'Thử lại thử thách ' + dayLabel() : 'Tỉnh dậy. Hôm nay là thứ Hai.') + '</button><button class="btn ghost" id="kara" type="button">Tối thứ Sáu đi hát</button><button class="btn ghost" id="home" type="button">Màn hình chính</button></div>');
   panel.classList.add('clear');
-  $('again').onclick = () => { ac(); sfx.click(); startDay(); }; $('kara').onclick = () => { ac(); sfx.click(); startKaraoke(); }; bindWardrobe();
+  $('again').onclick = () => { ac(); sfx.click(); startDay(wasDaily); }; $('kara').onclick = () => { ac(); sfx.click(); startKaraoke(); }; bindWardrobe(); bindGear();
   $('home').onclick = () => { sfx.click(); title(); };
   $('again').focus({ preventScroll: true });
 }
@@ -3587,11 +3814,13 @@ function albumHtml() {
 function title() {
   G = null; scene = { type: 'title' }; hudEl.classList.remove('on'); setControls([]); tip(null);
   showPanel('<p class="sub">Một ngày công sở không thể nhịn hơn</p><h2>OFFICE RAGE</h2>' +
-    '<p>Phóng xe máy giữa phố giờ cao điểm: lách xe, <b>nhảy qua ô tô</b>, tông ghế nhựa, gà, thùng hoa quả cho bay tung tóe rồi phá barie lao vào hầm. Lên tầng 17, chạy việc vặt và <b>lao</b> vào mọi thứ trong văn phòng. Khi chuyện xảy ra, lựa chọn hiện ngay trên đầu: <b style="color:#ff6b5a">Bạo lực lố</b>, <b style="color:#f5a04a">Bùng nổ</b>, <b style="color:#c3c7cf">Nhẫn nhịn</b>.</p><p>Mỗi ngày có 3 nhiệm vụ ngẫu nhiên và bảng <b style="color:#ffc93c">Điểm Lố</b> xếp hạng S đến D. Càng lố càng nhiều điểm. Ba đòn kết liễu sếp đang chờ bạn khám phá.</p>' + (meta.best ? '<p class="sub">Kỷ lục Điểm Lố: ' + meta.best + ' (hạng ' + rankOf(meta.best) + ')</p>' : '') +
-    wardrobeHtml() + '<button class="btn" id="start" type="button">Bắt đầu ngày thứ Hai</button><button class="btn ghost" id="kara" type="button">Tối thứ Sáu: Karaoke' + (meta.kara ? ' (kỷ lục ' + meta.kara + ')' : '') + '</button><button class="btn ghost" id="mp" type="button">Đại chiến văn phòng (nhiều người)</button><p class="sub">Phím: ← → lái / di chuyển · Space nhảy hoặc lao · 1 đến 4 để chọn · F: toàn màn hình · M: tắt tiếng</p>' + albumHtml());
+    '<p>Phóng xe máy giữa phố giờ cao điểm: lách xe, <b>nhảy qua ô tô</b>, tông ghế nhựa, gà, thùng hoa quả cho bay tung tóe rồi phá barie lao vào hầm. Lên tầng 17, chạy việc vặt và <b>lao</b> vào mọi thứ trong văn phòng. Khi chuyện xảy ra, lựa chọn hiện ngay trên đầu: <b style="color:#ff6b5a">Bạo lực lố</b>, <b style="color:#f5a04a">Bùng nổ</b>, <b style="color:#c3c7cf">Nhẫn nhịn</b>.</p><p>Mỗi ngày bốc một <b style="color:#ff8a5c">biến cố</b> (trọng lực mặt trăng, rò rỉ ga, sinh nhật sếp...), 3 nhiệm vụ ngẫu nhiên và bảng <b style="color:#ffc93c">Điểm Lố</b> từ D tới SSS. Đập liên tục để nối <b>combo</b>: combo càng dài, điểm nhân càng to. Thành tích cộng dồn mở khóa <b>đồ nghề</b> như dép tổ ong, chảo gang, cục gạch Nokia.</p>' + (meta.best ? '<p class="sub">Kỷ lục Điểm Lố: ' + meta.best + ' (hạng ' + rankOf(meta.best) + ')' + (LIFE().bestCombo ? ' · combo dài nhất ' + LIFE().bestCombo : '') + '</p>' : '') +
+    wardrobeHtml() + gearHtml() + '<div><button class="btn" id="start" type="button">Bắt đầu ngày thứ Hai</button><button class="btn" id="daily" type="button" style="background:#ff8a5c">Thử thách ' + dayLabel() + ': ' + esc(dayMod().t) + (dailyBest() ? ' · kỷ lục ' + dailyBest() : '') + '</button></div><button class="btn ghost" id="cuss" type="button">Lời lẽ: ' + (cussClean ? 'lịch sự' : 'tục tĩu') + '</button><button class="btn ghost" id="kara" type="button">Tối thứ Sáu: Karaoke' + (meta.kara ? ' (kỷ lục ' + meta.kara + ')' : '') + '</button><button class="btn ghost" id="mp" type="button">Đại chiến văn phòng (nhiều người)</button><p class="sub">Phím: ← → lái / di chuyển · Space nhảy hoặc lao · 1 đến 4 để chọn · F: toàn màn hình · M: tắt tiếng</p>' + albumHtml());
   panel.classList.add('clear');
   keyHandler = c => { if (c === 'Enter') $('start').click(); };
-  $('start').onclick = () => { ac(); sfx.click(); keyHandler = null; startDay(); }; $('kara').onclick = () => { ac(); sfx.click(); keyHandler = null; startKaraoke(); }; $('mp').onclick = () => { ac(); sfx.click(); mpLobby(); }; bindWardrobe(); applyOutfit();
+  $('start').onclick = () => { ac(); sfx.click(); keyHandler = null; startDay(); }; $('kara').onclick = () => { ac(); sfx.click(); keyHandler = null; startKaraoke(); }; $('mp').onclick = () => { ac(); sfx.click(); mpLobby(); }; bindWardrobe(); bindGear(); applyOutfit();
+  $('daily').onclick = () => { ac(); sfx.click(); keyHandler = null; startDay(true); };
+  $('cuss').onclick = () => { cussClean = !cussClean; store.set('clean', cussClean); sfx.click(); $('cuss').textContent = 'Lời lẽ: ' + (cussClean ? 'lịch sự' : 'tục tĩu'); };
 }
 
 // ===== 90-main.js =====
@@ -3623,7 +3852,7 @@ function frame(now) {
       person3(X(m4.T(1.4, 0, 2.4), m4.Ry(-0.5)), LOOKS.boss, { t: T });
     }
     flush3D(dt);
-    stepParts(dt);
+    stepParts(dt); stepScreenSplats(dt);
     if (S && G && S.md > 80) { ctx.strokeStyle = 'rgba(255,40,40,' + (0.3 + Math.sin(T * 8) * 0.2) + ')'; ctx.lineWidth = 24; ctx.strokeRect(X0 + 12, Y0 + 12, FW - 24, FH - 24); }
   } catch (err) { console.error(err); }
   requestAnimationFrame(frame);
@@ -3634,7 +3863,7 @@ const roGL = new ResizeObserver(() => { fitGL(); fit(); }); roGL.observe(gcv);
 fitGL(); fit();
 if (!glOK) showPanel('<h2>Trình duyệt chưa hỗ trợ WebGL 2</h2><p>Bản 3D cần WebGL 2 (Chrome, Edge, Firefox, Safari bản mới). Hãy thử trình duyệt khác hoặc bật tăng tốc phần cứng.</p>');
 else { title(); requestAnimationFrame(frame); }
-BTH.state = () => S; BTH.meta = meta; BTH.scene = () => scene; BTH.G = () => G; BTH.toLift = toLift; BTH.RUN = () => RUN; BTH.MP = MP; BTH.stage = n => { newDay(); newRun(); resetFX(); applyOutfit(); hidePanel(); panel.classList.remove('clear'); hudEl.classList.add('on'); G = ({ lunch: LunchStage, trada: TraDaStage, home: () => DriveStage({ home: true }), kara: KaraokeStage })[n](); scene = { type: 'play' }; G.start(); }; BTH.phAdd = phAdd; BTH.outw = (v, f) => { OUTW = v; OUTF = f; }; BTH.cw = () => [CUBE.cw, SPH.cw, CYL.cw, RBOX.cw]; BTH.holdSpace = v => { keys.Space = v; };
+BTH.state = () => S; BTH.meta = meta; BTH.scene = () => scene; BTH.G = () => G; BTH.toLift = toLift; BTH.RUN = () => RUN; BTH.MP = MP; BTH.stage = n => { newDay(); newRun(); resetFX(); applyOutfit(); hidePanel(); panel.classList.remove('clear'); hudEl.classList.add('on'); G = ({ office: OfficeStage, lunch: LunchStage, trada: TraDaStage, home: () => DriveStage({ home: true }), kara: KaraokeStage })[n](); scene = { type: 'play' }; G.start(); }; BTH.phAdd = phAdd; BTH.rage = { hit: (p, s, pw) => hitFX(p, s, pw), fly: (p, pw) => ragdoll(p, LOOKS.co, [rnd(-1, 1), 0, rnd(-1, 1)], pw || 10, { ttl: 3 }), splat: (p, k) => splat(p, k, 1.2), scr: k => screenSplat(k), mod: id => { RUN.mod = MODS.find(m => m.id === id); RUN.t0 = T; }, gear: id => { RUN.gear = GEAR.find(g => g.id === id); }, combo: n => { for (let i = 0; i < n; i++) comboHit(1); }, md: v => { S.md = v; } }; BTH.finish = id => finish(id); BTH.outw = (v, f) => { OUTW = v; OUTF = f; }; BTH.cw = () => [CUBE.cw, SPH.cw, CYL.cw, RBOX.cw]; BTH.holdSpace = v => { keys.Space = v; };
 }
 
 </script>
